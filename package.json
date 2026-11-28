@@ -1,11 +1,11 @@
 {
   "name": "w-vditor-vue",
-  "version": "1.0.68",
+  "version": "1.0.69",
   "main": "dist/w-vditor-vue.umd.js",
   "dependencies": {
     "vditor": "^4.0.1",
-    "w-component-vue": "^2.5.78",
-    "wsemi": "^1.9.83"
+    "w-component-vue": "^2.5.79",
+    "wsemi": "^1.9.84"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -21,7 +21,7 @@
     "vue": "^2.7.16",
     "w-jsonview-tree": "^1.0.48",
     "w-package-tools": "^1.1.32",
-    "w-package-tools-e2e": "^1.0.60"
+    "w-package-tools-e2e": "^1.0.61"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
