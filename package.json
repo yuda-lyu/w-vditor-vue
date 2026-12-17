@@ -1,11 +1,11 @@
 {
   "name": "w-vditor-vue",
-  "version": "1.0.93",
+  "version": "1.0.94",
   "description": "以Vue2封裝vditor之Markdown編輯器元件套件",
   "main": "dist/w-vditor-vue.umd.js",
   "dependencies": {
     "vditor": "^4.0.1",
-    "w-component-vue": "^2.5.106",
+    "w-component-vue": "^2.5.108",
     "wsemi": "^1.9.116"
   },
   "devDependencies": {
