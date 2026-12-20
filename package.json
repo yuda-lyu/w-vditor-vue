@@ -1,6 +1,6 @@
 {
   "name": "w-vditor-vue",
-  "version": "1.0.100",
+  "version": "1.0.101",
   "description": "以Vue2封裝vditor之Markdown編輯器元件套件",
   "main": "dist/w-vditor-vue.umd.js",
   "dependencies": {
@@ -22,7 +22,7 @@
     "vue": "^2.7.16",
     "w-jsonview-tree": "^1.0.56",
     "w-package-tools": "^1.1.41",
-    "w-package-tools-e2e": "^1.0.93"
+    "w-package-tools-e2e": "^1.0.94"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
