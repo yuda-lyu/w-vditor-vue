@@ -80,8 +80,6 @@ export default {
                     'redo',
                 ],
             },
-            'actions': [
-            ],
         }
     },
     mounted: function() {
