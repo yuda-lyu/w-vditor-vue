@@ -532,4 +532,68 @@ describe('e2e-load：編輯器載入與關閉', function() {
         assert.deepStrictEqual(await globalListeners(page), base) //⑤
     })
 
+    for (let [name, how] of [['拋錯', 'throw'], ['拒絕', 'reject']]) {
+
+        //E2E-028 頁面的載入完成通知失敗時編輯器仍可使用
+        //①起點: 示範宿主頁, 載入完成通知拋錯或拒絕 ②點擊: 編輯區 ③看到: 文件照常顯示 ④輸入: QQ ⑤之後: 主控台一則錯誤 ⑥副作用: 頁面收到含QQ之內容
+        it(`E2E-028 [${MODE_NAMES.wysiwyg}] 頁面的載入完成通知失敗時編輯器仍可使用（${name}）`, async function() {
+            let { page, logs, base } = await flow.openReady(browser, { cbFail: `after:${how}` })
+            assert.strictEqual(base, visText('wysiwyg', DOCS.ORI)) //①
+            assert.deepStrictEqual((await hostInfo(page)).fl, ['after']) //②
+            await typeAtEnd(page, 'QQ')
+            await waitInputs(page, '回傳含QQ', { lastIncludes: 'QQ' }) //③
+            assert.strictEqual(logs.length, 1, JSON.stringify(logs)) //④
+            assert.ok(logs[0].startsWith('[error] [w-vditor-vue] settings.after執行失敗'), logs[0]) //④
+        })
+
+    }
+
+    //E2E-029 設定值的型別錯誤時以預設值載入
+    //①起點: 示範宿主頁, 設定物件各鍵給錯型別 ②點擊: 編輯區、搜尋框 ③看到: 文件與預設工具列 ④輸入: QQ ⑤之後: 主控台無錯誤 ⑥副作用: 頁面收到含QQ之內容
+    it('E2E-029 設定值的型別錯誤時以預設值載入', async function() {
+        let { page, logs, base } = await flow.openReady(browser, { badSettings: '1' })
+        assert.strictEqual(base, visText('wysiwyg', DOCS.ORI)) //①
+        assert.strictEqual(await toolbarButton(page, 'bold').isVisible(), true) //②
+        assert.strictEqual(await toolbarButton(page, 'undo').isVisible(), true) //②
+        await typeAtEnd(page, 'QQ')
+        await waitInputs(page, '回傳含QQ', { lastIncludes: 'QQ' }) //③
+        await page.getByRole('textbox', { name: '搜尋' }).click()
+        await page.waitForTimeout(300) //負向觀察窗: 失焦後不得出現錯誤
+        assert.deepStrictEqual(logs, []) //④
+    })
+
+    for (let [name, query, want] of [
+        ['未給', { height: 'none' }, 400],
+        ['設定200', { height: 'none', setHeight: '200', undoDelay: '1500' }, 200],
+        ['設定50vh', { height: 'none', setHeight: '50vh' }, 450],
+        ['設定auto', { height: 'none', setHeight: 'auto' }, 'auto'],
+        ['屬性300優先', { height: '300', setHeight: '200' }, 300],
+    ]) {
+
+        //E2E-030 由設定物件給予高度與回傳間隔(以200像素為例)
+        //①起點: 示範宿主頁, 高度之五種給法 ②點擊: 編輯區(回傳間隔輪) ③看到: 編輯器高度 ④輸入: QQ(回傳間隔輪) ⑤之後: 停止輸入約1.5秒後才回傳 ⑥副作用: 頁面收到含QQ之內容
+        it(`E2E-030 [${MODE_NAMES.wysiwyg}] 由設定物件給予高度與回傳間隔（${name}）`, async function() {
+            let { page, logs } = await flow.openReady(browser, query)
+            let h = await page.evaluate(() => {
+                let e = document.querySelector('.WVditorFix .vditor')
+                return { px: e.getBoundingClientRect().height, style: e.style.height }
+            })
+            if (want === 'auto') {
+                assert.strictEqual(h.style, 'auto', JSON.stringify(h)) //①
+                assert.ok(h.px > 0 && h.px < 400, JSON.stringify(h)) //①
+            }
+            else {
+                assert.strictEqual(h.px, want, JSON.stringify(h)) //①
+            }
+            if (query.undoDelay) {
+                await typeAtEnd(page, 'QQ')
+                await page.waitForTimeout(800) //spec規定之時刻: 輸入後0.8秒
+                assert.deepStrictEqual((await hostInfo(page)).inputs, []) //②
+                await waitInputs(page, '回傳含QQ', { lastIncludes: 'QQ' }) //②
+            }
+            assert.deepStrictEqual(logs, []) //③
+        })
+
+    }
+
 })

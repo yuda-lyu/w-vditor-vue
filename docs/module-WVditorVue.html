@@ -89,19 +89,19 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入markdown字串，為編輯器內容之唯一來源(settings.value與settings.cache之內容於初始化完成時皆被value取代)，可使用v-model雙向綁定，亦可只給value並於input事件內回寫或不回寫，null與undefined視為''，其他非字串會轉為字串，預設為''。編輯器初始化完成時載入當下之value(含初始化期間父層才給予之資料)並作為復原起點；之後value變更時，若等於組件最後回拋之值或編輯器當前內容則為回寫而不重載(比對時忽略結尾空白與換行符\r\n、\n之差異，開頭空白之增減屬內容變更)，否則以value為準載入：使用者尚未編輯時變更後之內容即成為新的復原起點，已有編輯則保留復原歷史；載入時若編輯區持有焦點，游標不保留。換載另一份文件或需捨棄編輯時，請以key重建組件</td>
+        <td>輸入markdown字串，為編輯器內容之唯一來源(settings.value與settings.cache之內容於初始化完成時皆被value取代)，可使用v-model雙向綁定，亦可只給value並於input事件內回寫或不回寫，null與undefined視為''，其他非字串會轉為字串(無法轉為字串者視為'')，預設為''。編輯器初始化完成時載入當下之value(含初始化期間父層才給予之資料)並作為復原起點；之後value變更時，若等於組件最後回拋之值或編輯器當前內容則為回寫而不重載(比對時忽略結尾空白與換行符\r\n、\n之差異，開頭空白之增減屬內容變更)，否則以value為準載入：使用者尚未編輯時變更後之內容即成為新的復原起點，已有編輯則保留復原歷史；載入時若編輯區持有焦點，游標不保留。換載另一份文件或需捨棄編輯時，請以key重建組件</td>
     </tr><tr>
         <td><code>height</code></td>
         <td>Number</td>
         <td><code>400</code></td>
         <td>No</td>
-        <td>輸入編輯器高度數字，單位為px，預設為400</td>
+        <td>輸入編輯器高度數字，單位為px，須為0以上，未給或無效時採用settings.height，兩者皆無則預設為400</td>
     </tr><tr>
         <td><code>settings</code></td>
         <td>Object</td>
         <td><code>{}</code></td>
         <td>No</td>
-        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
+        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵型別不符者(例如settings.preview給null、settings.toolbar給字串)亦視為未給。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
     </tr><tr>
         <td><code>settings.mode</code></td>
         <td>String</td>
@@ -151,47 +151,71 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>No</td>
         <td>輸入編輯器無內容時顯示之提示字串，預設為''</td>
     </tr><tr>
+        <td><code>settings.height</code></td>
+        <td>Number|String</td>
+        <td><code>400</code></td>
+        <td>No</td>
+        <td>輸入編輯器高度，給數字(單位為px，0以上)或CSS高度字串(例如'auto'、'50vh')，僅於height未給或無效時採用，預設為400</td>
+    </tr><tr>
+        <td><code>settings.undoDelay</code></td>
+        <td>Number</td>
+        <td><code>100</code></td>
+        <td>No</td>
+        <td>輸入編輯回調之debounce時間數字，單位為ms，僅於hintTimeDetect未給或無效時採用，意義同hintTimeDetect，預設為100</td>
+    </tr><tr>
+        <td><code>settings.hint</code></td>
+        <td>Object</td>
+        <td><code>{parse:true,delay:0}</code></td>
+        <td>No</td>
+        <td>輸入vditor之提示設定物件，各鍵與組件預設合併而以給予者優先。settings.hint.extend之自備提示與keyHint並存，自備者在前、keyHint所產生者在後，給予之陣列不會被改動；自備提示與內建表情提示維持vditor原行為(顯示vditor之提示清單、不使編輯區失焦)，不開啟提示區；關鍵字與keyHint相同時依vditor行為由keyHint生效。settings.hint.delay為顯示提示前之等候毫秒數，提示區偵測之等候時間隨之延長，至多60秒</td>
+    </tr><tr>
         <td><code>keyHint</code></td>
         <td>String|Array</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入打字時調用提示區之完整觸發字串或其陣列，例如給予'/ht'則輸入「/ht」即顯示提示區，亦可給予'@'、'/ht'等任意字串，或給予['/ht','/kw']陣列註冊多組，給予''則不啟用提示區，預設為''。觸發字串須位於行首或其前方為空白字元方會生效，且點選提示項目後會移除游標前本次輸入之觸發字串再插入(游標已移離觸發字串時則只插入)。分割預覽模式(sv)不支援提示區(vditor 4起於分割預覽停用提示，編輯區為textarea而無游標位置可定位)，該模式下輸入觸發字串只是一般文字，不顯示提示區</td>
+        <td>輸入打字時調用提示區之完整觸發字串或其陣列，例如給予'/ht'則輸入「/ht」即顯示提示區，亦可給予'@'、'/ht'等任意字串，或給予['/ht','/kw']陣列註冊多組，給予''則不啟用提示區，陣列內非字串、空字串與重複者不計，預設為''。觸發字串可含任意字元，原樣交給content slot；惟以鍵盤輸入後即被markdown語法轉換者、只由空白組成者，以及於首字元以外處含半形冒號或只為半形冒號者(冒號為vditor內建表情提示之關鍵字)不會觸發。輸入之文字須恰為觸發字串方顯示提示區，其後另接其他文字者不顯示。觸發字串須位於行首或其前方為空白字元方會生效，且點選提示項目後會移除游標前本次輸入之觸發字串再插入(游標已移離觸發字串時則只插入)。分割預覽模式(sv)不支援提示區(vditor 4起於分割預覽停用提示，編輯區為textarea而無游標位置可定位)，該模式下輸入觸發字串只是一般文字，不顯示提示區</td>
     </tr><tr>
         <td><code>hintTimeDetect</code></td>
         <td>Number</td>
         <td><code>100</code></td>
         <td>No</td>
-        <td>輸入偵測提示區之debounce時間數字，單位為ms，預設100。因vditor之編輯回調options.input為debounce機制，打字時每次按鍵皆重新計時，停止打字後才觸發，而提示區偵測與value回拋皆由該回調驅動，故此值即為打完keyHint後至提示區出現之延遲，亦為v-model同步之延遲；vditor原生預設為800ms，另因其同時決定undo還原點之合併粒度，給予過小值會使undo變得瑣碎。sv模式之options.input為每次輸入即同步觸發，v-model同步不受此值影響(sv模式不支援提示區，見keyHint)</td>
+        <td>輸入偵測提示區之debounce時間數字，單位為ms，可給0至2147483647，未給或無效時採用settings.undoDelay，兩者皆無則預設100。因vditor之編輯回調options.input為debounce機制，打字時每次按鍵皆重新計時，停止打字後才觸發，而提示區偵測與value回拋皆由該回調驅動，故此值即為打完keyHint後至提示區出現之延遲，亦為v-model同步之延遲；vditor原生預設為800ms，另因其同時決定undo還原點之合併粒度，給予過小值會使undo變得瑣碎。sv模式之options.input為每次輸入即同步觸發，v-model同步不受此值影響(sv模式不支援提示區，見keyHint)</td>
+    </tr><tr>
+        <td><code>hintBorderRadius</code></td>
+        <td>Number</td>
+        <td><code>4</code></td>
+        <td>No</td>
+        <td>輸入提示窗圓角數字，單位為px，須為0以上，無效時採用預設，預設4</td>
     </tr><tr>
         <td><code>hintBackgroundColor</code></td>
         <td>String</td>
         <td><code>'#fff'</code></td>
         <td>No</td>
-        <td>輸入提示窗背景顏色字串，預設'#fff'</td>
+        <td>輸入提示窗背景顏色字串，非字串或空白時採用預設，預設'#fff'</td>
     </tr><tr>
         <td><code>hintShadow</code></td>
         <td>Boolean</td>
         <td><code>true</code></td>
         <td>No</td>
-        <td>輸入提示窗是否顯示陰影布林值，預設true</td>
+        <td>輸入提示窗是否顯示陰影布林值，僅給予false時不顯示，預設true</td>
     </tr><tr>
         <td><code>hintShadowStyle</code></td>
         <td>String</td>
         <td><code>'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'</code></td>
         <td>No</td>
-        <td>輸入提示窗陰影樣式字串，預設'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'</td>
+        <td>輸入提示窗陰影樣式字串，取第一個分號以前之內容，非字串或空白時採用預設，不顯示陰影請給hintShadow=false，預設'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'</td>
     </tr><tr>
         <td><code>cmpZIndex</code></td>
         <td>Number</td>
         <td><code>3000</code></td>
         <td>No</td>
-        <td>輸入提示窗使用z-index數字，預設3000</td>
+        <td>輸入提示窗使用z-index整數，無效時採用預設，預設3000</td>
     </tr><tr>
         <td><code>editable</code></td>
         <td>Boolean</td>
         <td><code>true</code></td>
         <td>No</td>
-        <td>輸入是否為編輯模式布林值，給予false則編輯器為唯讀，可隨時切換(例如父層上傳資料期間鎖定編輯)，預設true。唯讀期間組件維持編輯區不可編輯、編輯類工具列與復原重做停用，鎖定時編輯區失焦並關閉提示區，編輯區內之按鍵、輸入(含其內之表單控制項)、核取方塊、圖片與內容下方空白處之點擊，以及停用中之工具列按鈕皆不交由vditor處理，使用者無法改動內容。唯讀期間同原生readonly，編輯區仍可以Tab鍵聚焦(內容超出時可捲動，可聚焦其中之連結、核取方塊、表格與程式碼區塊)，滑鼠、觸控等非鍵盤取得之焦點則不保留；焦點位於編輯區內時其按鍵不往外傳遞(頁面於capture階段之監聽仍收得到，並保留Tab移動焦點、捲動、開啟連結、複製等瀏覽器預設行為)。唯讀期間settings.focus、settings.blur(由組件代為呼叫)、settings.select、settings.unSelect、settings.link.click與圖片預覽照常，settings.keydown、settings.esc、settings.ctrlEnter不呼叫；自訂工具列項目不由組件停用，鎖定前已開始之settings.upload上傳與settings.comment評論功能不在唯讀保證內。唯讀期間父層仍可變更value；鎖定前之最後輸入可能於鎖定後才回拋</td>
+        <td>輸入是否為編輯模式布林值，給予false則編輯器為唯讀，可隨時切換(例如父層上傳資料期間鎖定編輯)，預設true。唯讀期間組件維持編輯區不可編輯、編輯類工具列與復原重做停用，鎖定時編輯區失焦並關閉提示區，編輯區內之按鍵、輸入(含其內之表單控制項)、核取方塊、圖片與內容下方空白處之點擊，以及停用中之工具列按鈕皆不交由vditor處理，使用者無法改動內容；圖片位於連結內者，點擊該圖片視同點擊該連結(由vditor另開分頁，或呼叫settings.link.click)。唯讀期間同原生readonly，編輯區仍可以Tab鍵聚焦(內容超出時可捲動，可聚焦其中之連結、核取方塊、表格與程式碼區塊)，滑鼠、觸控等非鍵盤取得之焦點則不保留(分割預覽模式之編輯區為唯讀之textarea，瀏覽器對其滑鼠點擊視同鍵盤聚焦，故保留)；焦點位於編輯區內時其按鍵不往外傳遞(頁面於capture階段之監聽仍收得到，並保留Tab移動焦點、捲動、開啟連結、複製等瀏覽器預設行為)。唯讀期間settings.focus、settings.blur(由組件代為呼叫)、settings.select、settings.unSelect、settings.link.click與圖片預覽照常，settings.keydown、settings.esc、settings.ctrlEnter不呼叫；自訂工具列項目不由組件停用，鎖定前已開始之settings.upload上傳與settings.comment評論功能不在唯讀保證內。唯讀期間父層仍可變更value；鎖定前之最後輸入可能於鎖定後才回拋</td>
     </tr></tbody>
 </table>
 
@@ -263,19 +287,19 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>String</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入markdown字串，為編輯器內容之唯一來源(settings.value與settings.cache之內容於初始化完成時皆被value取代)，可使用v-model雙向綁定，亦可只給value並於input事件內回寫或不回寫，null與undefined視為''，其他非字串會轉為字串，預設為''。編輯器初始化完成時載入當下之value(含初始化期間父層才給予之資料)並作為復原起點；之後value變更時，若等於組件最後回拋之值或編輯器當前內容則為回寫而不重載(比對時忽略結尾空白與換行符\r\n、\n之差異，開頭空白之增減屬內容變更)，否則以value為準載入：使用者尚未編輯時變更後之內容即成為新的復原起點，已有編輯則保留復原歷史；載入時若編輯區持有焦點，游標不保留。換載另一份文件或需捨棄編輯時，請以key重建組件</td>
+        <td>輸入markdown字串，為編輯器內容之唯一來源(settings.value與settings.cache之內容於初始化完成時皆被value取代)，可使用v-model雙向綁定，亦可只給value並於input事件內回寫或不回寫，null與undefined視為''，其他非字串會轉為字串(無法轉為字串者視為'')，預設為''。編輯器初始化完成時載入當下之value(含初始化期間父層才給予之資料)並作為復原起點；之後value變更時，若等於組件最後回拋之值或編輯器當前內容則為回寫而不重載(比對時忽略結尾空白與換行符\r\n、\n之差異，開頭空白之增減屬內容變更)，否則以value為準載入：使用者尚未編輯時變更後之內容即成為新的復原起點，已有編輯則保留復原歷史；載入時若編輯區持有焦點，游標不保留。換載另一份文件或需捨棄編輯時，請以key重建組件</td>
     </tr><tr>
         <td><code>height</code></td>
         <td>Number</td>
         <td><code>400</code></td>
         <td>No</td>
-        <td>輸入編輯器高度數字，單位為px，預設為400</td>
+        <td>輸入編輯器高度數字，單位為px，須為0以上，未給或無效時採用settings.height，兩者皆無則預設為400</td>
     </tr><tr>
         <td><code>settings</code></td>
         <td>Object</td>
         <td><code>{}</code></td>
         <td>No</td>
-        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
+        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵型別不符者(例如settings.preview給null、settings.toolbar給字串)亦視為未給。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
     </tr><tr>
         <td><code>settings.mode</code></td>
         <td>String</td>
@@ -325,47 +349,71 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>No</td>
         <td>輸入編輯器無內容時顯示之提示字串，預設為''</td>
     </tr><tr>
+        <td><code>settings.height</code></td>
+        <td>Number|String</td>
+        <td><code>400</code></td>
+        <td>No</td>
+        <td>輸入編輯器高度，給數字(單位為px，0以上)或CSS高度字串(例如'auto'、'50vh')，僅於height未給或無效時採用，預設為400</td>
+    </tr><tr>
+        <td><code>settings.undoDelay</code></td>
+        <td>Number</td>
+        <td><code>100</code></td>
+        <td>No</td>
+        <td>輸入編輯回調之debounce時間數字，單位為ms，僅於hintTimeDetect未給或無效時採用，意義同hintTimeDetect，預設為100</td>
+    </tr><tr>
+        <td><code>settings.hint</code></td>
+        <td>Object</td>
+        <td><code>{parse:true,delay:0}</code></td>
+        <td>No</td>
+        <td>輸入vditor之提示設定物件，各鍵與組件預設合併而以給予者優先。settings.hint.extend之自備提示與keyHint並存，自備者在前、keyHint所產生者在後，給予之陣列不會被改動；自備提示與內建表情提示維持vditor原行為(顯示vditor之提示清單、不使編輯區失焦)，不開啟提示區；關鍵字與keyHint相同時依vditor行為由keyHint生效。settings.hint.delay為顯示提示前之等候毫秒數，提示區偵測之等候時間隨之延長，至多60秒</td>
+    </tr><tr>
         <td><code>keyHint</code></td>
         <td>String|Array</td>
         <td><code>''</code></td>
         <td>No</td>
-        <td>輸入打字時調用提示區之完整觸發字串或其陣列，例如給予'/ht'則輸入「/ht」即顯示提示區，亦可給予'@'、'/ht'等任意字串，或給予['/ht','/kw']陣列註冊多組，給予''則不啟用提示區，預設為''。觸發字串須位於行首或其前方為空白字元方會生效，且點選提示項目後會移除游標前本次輸入之觸發字串再插入(游標已移離觸發字串時則只插入)。分割預覽模式(sv)不支援提示區(vditor 4起於分割預覽停用提示，編輯區為textarea而無游標位置可定位)，該模式下輸入觸發字串只是一般文字，不顯示提示區</td>
+        <td>輸入打字時調用提示區之完整觸發字串或其陣列，例如給予'/ht'則輸入「/ht」即顯示提示區，亦可給予'@'、'/ht'等任意字串，或給予['/ht','/kw']陣列註冊多組，給予''則不啟用提示區，陣列內非字串、空字串與重複者不計，預設為''。觸發字串可含任意字元，原樣交給content slot；惟以鍵盤輸入後即被markdown語法轉換者、只由空白組成者，以及於首字元以外處含半形冒號或只為半形冒號者(冒號為vditor內建表情提示之關鍵字)不會觸發。輸入之文字須恰為觸發字串方顯示提示區，其後另接其他文字者不顯示。觸發字串須位於行首或其前方為空白字元方會生效，且點選提示項目後會移除游標前本次輸入之觸發字串再插入(游標已移離觸發字串時則只插入)。分割預覽模式(sv)不支援提示區(vditor 4起於分割預覽停用提示，編輯區為textarea而無游標位置可定位)，該模式下輸入觸發字串只是一般文字，不顯示提示區</td>
     </tr><tr>
         <td><code>hintTimeDetect</code></td>
         <td>Number</td>
         <td><code>100</code></td>
         <td>No</td>
-        <td>輸入偵測提示區之debounce時間數字，單位為ms，預設100。因vditor之編輯回調options.input為debounce機制，打字時每次按鍵皆重新計時，停止打字後才觸發，而提示區偵測與value回拋皆由該回調驅動，故此值即為打完keyHint後至提示區出現之延遲，亦為v-model同步之延遲；vditor原生預設為800ms，另因其同時決定undo還原點之合併粒度，給予過小值會使undo變得瑣碎。sv模式之options.input為每次輸入即同步觸發，v-model同步不受此值影響(sv模式不支援提示區，見keyHint)</td>
+        <td>輸入偵測提示區之debounce時間數字，單位為ms，可給0至2147483647，未給或無效時採用settings.undoDelay，兩者皆無則預設100。因vditor之編輯回調options.input為debounce機制，打字時每次按鍵皆重新計時，停止打字後才觸發，而提示區偵測與value回拋皆由該回調驅動，故此值即為打完keyHint後至提示區出現之延遲，亦為v-model同步之延遲；vditor原生預設為800ms，另因其同時決定undo還原點之合併粒度，給予過小值會使undo變得瑣碎。sv模式之options.input為每次輸入即同步觸發，v-model同步不受此值影響(sv模式不支援提示區，見keyHint)</td>
+    </tr><tr>
+        <td><code>hintBorderRadius</code></td>
+        <td>Number</td>
+        <td><code>4</code></td>
+        <td>No</td>
+        <td>輸入提示窗圓角數字，單位為px，須為0以上，無效時採用預設，預設4</td>
     </tr><tr>
         <td><code>hintBackgroundColor</code></td>
         <td>String</td>
         <td><code>'#fff'</code></td>
         <td>No</td>
-        <td>輸入提示窗背景顏色字串，預設'#fff'</td>
+        <td>輸入提示窗背景顏色字串，非字串或空白時採用預設，預設'#fff'</td>
     </tr><tr>
         <td><code>hintShadow</code></td>
         <td>Boolean</td>
         <td><code>true</code></td>
         <td>No</td>
-        <td>輸入提示窗是否顯示陰影布林值，預設true</td>
+        <td>輸入提示窗是否顯示陰影布林值，僅給予false時不顯示，預設true</td>
     </tr><tr>
         <td><code>hintShadowStyle</code></td>
         <td>String</td>
         <td><code>'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'</code></td>
         <td>No</td>
-        <td>輸入提示窗陰影樣式字串，預設'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'</td>
+        <td>輸入提示窗陰影樣式字串，取第一個分號以前之內容，非字串或空白時採用預設，不顯示陰影請給hintShadow=false，預設'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'</td>
     </tr><tr>
         <td><code>cmpZIndex</code></td>
         <td>Number</td>
         <td><code>3000</code></td>
         <td>No</td>
-        <td>輸入提示窗使用z-index數字，預設3000</td>
+        <td>輸入提示窗使用z-index整數，無效時採用預設，預設3000</td>
     </tr><tr>
         <td><code>editable</code></td>
         <td>Boolean</td>
         <td><code>true</code></td>
         <td>No</td>
-        <td>輸入是否為編輯模式布林值，給予false則編輯器為唯讀，可隨時切換(例如父層上傳資料期間鎖定編輯)，預設true。唯讀期間組件維持編輯區不可編輯、編輯類工具列與復原重做停用，鎖定時編輯區失焦並關閉提示區，編輯區內之按鍵、輸入(含其內之表單控制項)、核取方塊、圖片與內容下方空白處之點擊，以及停用中之工具列按鈕皆不交由vditor處理，使用者無法改動內容。唯讀期間同原生readonly，編輯區仍可以Tab鍵聚焦(內容超出時可捲動，可聚焦其中之連結、核取方塊、表格與程式碼區塊)，滑鼠、觸控等非鍵盤取得之焦點則不保留；焦點位於編輯區內時其按鍵不往外傳遞(頁面於capture階段之監聽仍收得到，並保留Tab移動焦點、捲動、開啟連結、複製等瀏覽器預設行為)。唯讀期間settings.focus、settings.blur(由組件代為呼叫)、settings.select、settings.unSelect、settings.link.click與圖片預覽照常，settings.keydown、settings.esc、settings.ctrlEnter不呼叫；自訂工具列項目不由組件停用，鎖定前已開始之settings.upload上傳與settings.comment評論功能不在唯讀保證內。唯讀期間父層仍可變更value；鎖定前之最後輸入可能於鎖定後才回拋</td>
+        <td>輸入是否為編輯模式布林值，給予false則編輯器為唯讀，可隨時切換(例如父層上傳資料期間鎖定編輯)，預設true。唯讀期間組件維持編輯區不可編輯、編輯類工具列與復原重做停用，鎖定時編輯區失焦並關閉提示區，編輯區內之按鍵、輸入(含其內之表單控制項)、核取方塊、圖片與內容下方空白處之點擊，以及停用中之工具列按鈕皆不交由vditor處理，使用者無法改動內容；圖片位於連結內者，點擊該圖片視同點擊該連結(由vditor另開分頁，或呼叫settings.link.click)。唯讀期間同原生readonly，編輯區仍可以Tab鍵聚焦(內容超出時可捲動，可聚焦其中之連結、核取方塊、表格與程式碼區塊)，滑鼠、觸控等非鍵盤取得之焦點則不保留(分割預覽模式之編輯區為唯讀之textarea，瀏覽器對其滑鼠點擊視同鍵盤聚焦，故保留)；焦點位於編輯區內時其按鍵不往外傳遞(頁面於capture階段之監聽仍收得到，並保留Tab移動焦點、捲動、開啟連結、複製等瀏覽器預設行為)。唯讀期間settings.focus、settings.blur(由組件代為呼叫)、settings.select、settings.unSelect、settings.link.click與圖片預覽照常，settings.keydown、settings.esc、settings.ctrlEnter不呼叫；自訂工具列項目不由組件停用，鎖定前已開始之settings.upload上傳與settings.comment評論功能不在唯讀保證內。唯讀期間父層仍可變更value；鎖定前之最後輸入可能於鎖定後才回拋</td>
     </tr></tbody>
 </table>
 
@@ -497,7 +545,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 13:37:28 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 05:58:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

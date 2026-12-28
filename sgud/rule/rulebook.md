@@ -1,5 +1,10 @@
 # 規則帳本（w-vditor-vue）
 
+| 檔 | 內容 | 條號或節 |
+|---|---|---|
+| 本檔 | e2e 落地映射、上游模組介面、靜態站埠、分割預覽、媒體連結、捲動起點、改動範圍與必跑之檔 | R-01～R-04、R-E2E-PORT-01 |
+| `rulebook_settings.md`（2026-12-29 新增） | 設定之無效值、提示區之開啟與偵測、使用端函數之失敗 | R-05～R-07 |
+
 ## e2e 落地映射（規則帳本之一節；對應全域技能 role-coder-for-test-e2e §3 契約）
 
 規則以技能為準，本節只記本專案之落地與偏離。流程代號與 spec 之對應須與 `spec/設計要點與取捨.md` 第一節同步。
@@ -10,12 +15,12 @@
 |---|---|
 | 後端 | 無（Vue 2 組件庫，無資料庫） |
 | 前端 | 無 dev server；每個測試檔於 mocha `before` 自建本機靜態站（Node `http`），服務 `/host/`（`test/host`）、`/bundle/`（本檔編譯之元件）、`/node_modules/`（vue、vditor 資源） |
-| 靜態站 port | 基準埠：`load` 8136、`editing` 8137、`parent-update` 8138、`readonly` 8139、`readonly-focus` 8140、`key-hint` 8141、`preview` 8142（≥ 8000，寫死不隨機；`preview` 為 2026-11-09 新增，跨套件之埠登錄表 `dspec/e2e埠與多套件同跑.md` 原記 8136～8141，須由主控更新為 8136～8142；**單一定義於 `test/tools/e2ePorts.mjs`**）；`mocha --parallel` 下各檔獨立、各自預約自己的埠；基準埠被占用時自動換至下一個位移（+100、+200…），實際埠印入輸出（`[e2e-port]`），**絕不下殺、不沿用占用者**（R-E2E-PORT-01） |
-| 元件來源 | 每檔 `before` 以 `w-package-tools/src/rollupFiles.mjs`（同 `toolg/gDistRollupComps.mjs` 設定）由 `src/components/WVditorVue.vue` 編譯至 `test/_tmp/<流程代號>/dist`，`after` 刪除；環境變數 `E2E_SRC_DIR` 可改指他版原始碼供紅燈驗證（變異副本置於 `./tmp/<任務>/mut-<名>/`，內含 `WVditorVue.vue` 即可，其 `w-component-vue` 等相依自 repo 根 `node_modules` 解析）；環境變數 `E2E_DIST_DIR`（例 `./dist`，須含 `w-vditor-vue.umd.js`）改以現成 dist 供應元件、不編譯，供驗證 dist（靜態站只讀該夾，`teardown` 不刪）；環境變數 `E2E_VDITOR_DIR`（vditor 套件資料夾，須含 `dist/index.js`）使靜態站以該夾供應 `/node_modules/vditor/`（lute、語系、圖示），供紅燈驗證以舊版 vditor 重現修前行為，須與變異副本（把 `import 'vditor'`、`'vditor/dist/index.css'` 改為指向同一舊版）併用，見 R-03 |
+| 靜態站 port | 基準埠：`load` 8136、`editing` 8137、`parent-update` 8138、`readonly` 8139、`readonly-focus` 8140、`key-hint` 8141、`preview` 8142（≥ 8000，寫死不隨機；`preview` 為 2026-11-09 新增，跨套件之埠登錄表 `dspec/e2e埠與多套件同跑.md` 已登錄 8136～8142；**單一定義於 `test/tools/e2ePorts.mjs`**）；`mocha --parallel` 下各檔獨立、各自預約自己的埠；基準埠被占用時自動換至下一個位移（+100、+200…），實際埠印入輸出（`[e2e-port]`），**絕不下殺、不沿用占用者**（R-E2E-PORT-01） |
+| 元件來源 | 每檔 `before` 以 `w-package-tools/src/rollupFiles.mjs`（同 `toolg/gDistRollupComps.mjs` 設定）由 `src/components/WVditorVue.vue` 編譯至 `test/_tmp/<流程代號>/dist`，`after` 刪除；環境變數 `E2E_SRC_DIR` 可改指他版原始碼供紅燈驗證（變異副本置於 `./tmp/<任務>/mut-<名>/components/`，內含 `WVditorVue.vue`，並於 `./tmp/<任務>/mut-<名>/js/` 附 `callUserFun.mjs`（2026-12-29 起元件引用 `../js/callUserFun.mjs`）；`w-component-vue` 等相依自 repo 根 `node_modules` 解析）；環境變數 `E2E_DIST_DIR`（例 `./dist`，須含 `w-vditor-vue.umd.js`）改以現成 dist 供應元件、不編譯，供驗證 dist（靜態站只讀該夾，`teardown` 不刪）；環境變數 `E2E_VDITOR_DIR`（vditor 套件資料夾，須含 `dist/index.js`）使靜態站以該夾供應 `/node_modules/vditor/`（lute、語系、圖示），供紅燈驗證以舊版 vditor 重現修前行為，須與變異副本（把 `import 'vditor'`、`'vditor/dist/index.css'` 改為指向同一舊版）併用，見 R-03 |
 | 文件 fixture | `test/host/docs.json`（宿主頁與測試端讀同一檔） |
 | w-screenctl | 未使用 |
 | e2e 執行 | 全跑 `npm test`（`mocha --parallel "test/*.test.mjs" --timeout 180000`）；單檔 `npx mocha test/e2e-<流程代號>.test.mjs --reporter list --timeout 180000`；單案 `--grep "E2E-00N \[所見即所得\]"` |
-| 共用實作 | `test/tools/e2eLib.mjs` 單一橋接 → `w-package-tools-e2e` 1.0.22（`launchBrowser`、`waitUntilExist`、`pollUntil`、`createKnownDefect`、`reserveE2ePorts`、`describePortOwners`；另轉出 `createE2ePortClaimer`、`pidExists` 供單元測試、`listProcessTable` 供殘留預約夾具）；`test/tools/e2e-setup.mjs` 只留專案組態與專案原語；埠相關（基準埠、預約、綁定）集中於 `test/tools/e2ePorts.mjs` |
+| 共用實作 | `test/tools/e2eLib.mjs` 單一橋接 → `w-package-tools-e2e`（版本見 `package.json`；`launchBrowser`、`waitUntilExist`、`pollUntil`、`createKnownDefect`、`reserveE2ePorts`、`describePortOwners`；另轉出 `createE2ePortClaimer`、`pidExists` 供單元測試、`listProcessTable` 供殘留預約夾具）；`test/tools/e2e-setup.mjs` 只留專案組態與專案原語；埠相關（基準埠、預約、綁定）集中於 `test/tools/e2ePorts.mjs` |
 
 ### 契約映射
 
@@ -62,18 +67,21 @@
 - **規則**：`src/` 內凡以原始碼（`w-component-vue/src/…`）引用之模組，其要求呼叫端預先宣告之欄位、須提供之介面，本元件須全數滿足；`package.json` 之 `w-component-vue` 相依下限不得低於「已比對之版本」。w-component-vue 改動其必備鍵（例：2.5.35 之 `buildPopper` 新增 `state`）時，不期待上游放寬，由本元件配合並升相依下限（自有套件不做向下相容補丁；Gitea #36，2026-11-01 主控裁定）。以 `dist` 引用者不受影響（dist 內嵌打包當時之版本），故此問題只在原始碼引用時出現，且只靠 `dist` 驗證抓不到。
 - **盤點指令**（可重跑）：
   1. 站點全集：Grep `from 'w-component-vue/src` 於 `src/`。
-  2. 必備鍵：讀 `node_modules/w-component-vue/src/js/buildPopper.mjs` 之 `_keys`（2.5.35 為 `:23-36`，另 `keyShow` 參數即本元件之 `showPopper`），與 `WVditorVue.vue` 之 data／props 逐鍵比對。
+  2. 必備鍵：讀 `node_modules/w-component-vue/src/js/buildPopper.mjs` 之 `_keys`（另 `keyShow` 參數即本元件之 `showPopper`），與 `WVditorVue.vue` 之 data／props 逐鍵比對。
   3. 版本：`npm ls w-component-vue` 與 `package.json` 相依下限。
-- **站點全集與判準**（2026-11-01 比對 w-component-vue 2.5.35）：
+- **站點全集與判準**（2026-12-29 比對 w-component-vue 2.5.125；前次 2026-11-01 比對 2.5.35）：
 
-| 站點 | 位置 | 對呼叫端之必備介面 | 判定 |
-|---|---|---|---|
-| `convertColor` | `WVditorVue.vue:57` | 純函數 | 不適用 |
-| `domResize` | `WVditorVue.vue:58` | directive 工廠 | 不適用 |
-| `BuildPopper` | `WVditorVue.vue:59`、建立於 `mounted`（`new BuildPopper`） | vo 預先宣告 12 鍵：`mode`（data `:332`）、`mmkey`（`:323`）、`showPopper`（`:340`）、`triggerWidth`（`:336`）、`placement`（`:341`）、`placementDistX`（`:342`）、`placementDistY`（`:343`）、`transitionTime`（`:335`）、`isolated`（`:334`）、`editable`（prop `:307`）、`contentStyle`（`:337`）、`state`（`:338`） | 已套 12／12 |
-| `WIconLoading` | `WVditorVue.vue:60` | 元件 | 不適用 |
+| 站點 | 對呼叫端之必備介面 | 判定 |
+|---|---|---|
+| `convertColor` | 純函數 | 不適用 |
+| `domResize` | directive 工廠 | 不適用 |
+| `numOr`（2026-12-29 新增） | 純函數；範圍選項同 wsemi `isenum` | 不適用 |
+| `BuildPopper`（建立於 `mounted`） | vo 預先宣告 11 鍵：`mode`、`mmkey`、`showPopper`、`triggerWidth`、`placement`、`placementDistX`、`placementDistY`、`transitionTime`、`isolated`、`contentStyle`（以上 data）、`editable`（prop） | 已套 11／11 |
+| `WIconLoading` | 元件 | 不適用 |
+| `WListHorizontal`（`src/App.vue`） | 元件；只供示範頁，不隨元件打包 | 不適用 |
 
-- **`state` 之提供**：data `state: 'hidden'`（`:338`）；提示區外層 `.WPopperFix` 綁定 `:state="state"`（`:19`，比照 `WTooltip.vue`）；值域 hidden／opening／opened，關閉無過場、不使用 hiding；JSDoc 已述值與時機。
+  `state` 於 2.5.35 為必備鍵；2.5.125 改由 `buildPopper` 自行持有，`vo` 有宣告者才同步寫入，未宣告不再拋錯。本元件仍須宣告，供提示區外層之 `state` 屬性使用。
+- **`state` 之提供**：data `state: 'hidden'`；提示區外層 `.WPopperFix` 綁定 `:state="state"`（比照 `WTooltip.vue`）；值域 hidden／opening／opened，關閉無過場、不使用 hiding；JSDoc 已述值與時機。
 - **對應測試**：`test/e2e-key-hint.test.mjs` E2E-007（三模式：state 序列恰為 opening、opened、hidden，掛載無錯誤、`bp` 已建立）、E2E-008（未設觸發字串：state 恆 hidden、掛載無錯誤）、E2E-003／004（提示區被取代內容或鎖定而關閉時 state 為 hidden）；E2E-001～006 與其他流程「主控台無錯誤」之斷言亦會在掛載拋錯時轉紅。單檔指令：`npx mocha test/e2e-key-hint.test.mjs --reporter spec --timeout 180000`；驗證 dist：加環境變數 `E2E_DIST_DIR=./dist`。
 - **變異證明**（`spec/evidence/2026-11-01-vd36-mutants.md`）：拿掉 data 之 `state`（M1）全 18 案紅；拿掉 `:state` 綁定（M2）10 案紅；初值改 opened（M3）4 案紅。
 
@@ -217,6 +225,8 @@
 - **瀏覽器／Playwright 升版時**：全跑 `e2e-readonly-focus`；升版後案例紅時先以 `spec/evidence/2026-11-21-vv585-probe-native.mjs`（無組件之原生 textarea）對照，原生同樣變動者為瀏覽器行為，改測試起點而非組件。
 
 ### 改動範圍 → e2e 檔（全域規範：跑受影響者；全套只在最末輪由主控跑）
+
+改 `src/` 者另須跑 `unit-wVditorVue`；設定正規化、提示區偵測、使用端函數之細目見 `rulebook_settings.md`〈改動範圍與必跑之測試〉。
 
 | 改動範圍 | 必跑 | 理由 |
 |---|---|---|

@@ -15,7 +15,7 @@
             <div
                 ref="divContent"
                 class="WPopperFix"
-                :style="`z-index:${cmpZIndex};`"
+                :style="`z-index:${useCmpZIndex};`"
                 :state="state"
                 v-show="showPopper"
                 v-domresize
@@ -44,20 +44,29 @@ import get from 'lodash-es/get.js'
 import each from 'lodash-es/each.js'
 import last from 'lodash-es/last.js'
 import pull from 'lodash-es/pull.js'
-import isNumber from 'lodash-es/isNumber.js'
+import map from 'lodash-es/map.js'
+import filter from 'lodash-es/filter.js'
+import some from 'lodash-es/some.js'
+import uniq from 'lodash-es/uniq.js'
 import genID from 'wsemi/src/genID.mjs'
-import genPm from 'wsemi/src/genPm.mjs'
-import replace from 'wsemi/src/replace.mjs'
 import waitFun from 'wsemi/src/waitFun.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
 import isstr from 'wsemi/src/isstr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import isearr from 'wsemi/src/isearr.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
+import isobj from 'wsemi/src/isobj.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import isEle from 'wsemi/src/isEle.mjs'
+import cint from 'wsemi/src/cint.mjs'
+import htmlEncode from 'wsemi/src/htmlEncode.mjs'
 import convertColor from 'w-component-vue/src/js/convertColor.mjs'
 import domResize from 'w-component-vue/src/js/domResize.mjs'
+import numOr from 'w-component-vue/src/js/numOr.mjs'
 import BuildPopper from 'w-component-vue/src/js/buildPopper.mjs'
 import WIconLoading from 'w-component-vue/src/components/WIconLoading.vue'
+import callUserFun from '../js/callUserFun.mjs'
 import Vditor from 'vditor' //直接引用vditor, 已能被rollup打包進dist, 故不再需要由外部引入cdn
 import 'vditor/dist/index.css' //rollup-plugin-postcss會將css注入至dist, 故不再需要由外部引入css
 
@@ -78,15 +87,20 @@ function funRemoveTrigger(mode, mmkey) {
 }
 
 
-//toMarkdown, 將value轉為寫入編輯器之markdown字串, null與undefined視為空字串, 其他非字串轉為字串
+//toMarkdown, 將value轉為寫入編輯器之markdown字串, null與undefined視為空字串, 其他非字串轉為字串, 無法轉為字串者(無原型之物件、Symbol等)視為空字串
 function toMarkdown(v) {
-    if (v === null || v === undefined) {
+    if (v === null || v === undefined || typeof v === 'symbol') {
         return ''
     }
-    if (!isstr(v)) {
+    if (isstr(v)) {
+        return v
+    }
+    try {
         return String(v)
     }
-    return v
+    catch (err) {
+        return ''
+    }
 }
 
 
@@ -218,6 +232,116 @@ let def_settings = {
 }
 
 
+//isBlank, 是否為非字串或空白之字串
+function isBlank(v) {
+    return !isestr(v) || v.trim() === ''
+}
+
+
+//defHeight, 編輯器高度之預設, 單位px
+let defHeight = 400
+
+
+//defUndoDelay, 編輯回調防抖時間之預設, 單位ms
+let defUndoDelay = 100
+
+
+//defCmpZIndex, 提示窗z-index之預設
+let defCmpZIndex = 3000
+
+
+//defHintBorderRadius, 提示窗圓角之預設, 單位px
+let defHintBorderRadius = 4
+
+
+//defHintBackgroundColor, 提示窗背景顏色之預設
+let defHintBackgroundColor = '#fff'
+
+
+//defHintShadowStyle, 提示窗陰影樣式之預設
+let defHintShadowStyle = '0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'
+
+
+//settingKinds, settings第一層各鍵之有效型別, 不符者視為未給: vditor合併設定時null與錯誤型別會蓋掉其預設, 之後讀取即拋錯而使組件停留於載入圖示(或於使用者操作時拋錯);
+//未列之鍵給錯型別時vditor不拋錯, 原樣交給vditor; height、undoDelay由useHeight、useUndoDelay判定
+let settingKinds = [
+    {
+        valid: isobj,
+        keys: ['cache', 'classes', 'comment', 'counter', 'fullscreen', 'hint', 'image', 'link', 'outline', 'preview', 'resize', 'toolbarConfig', 'upload'],
+    },
+    {
+        valid: isarr,
+        keys: ['customRenders', 'toolbar'],
+    },
+    {
+        valid: isestr,
+        keys: ['cdn', 'lang', 'mode'],
+    },
+    {
+        valid: isstr,
+        keys: ['value'],
+    },
+    {
+        valid: isfun,
+        keys: ['after', 'blur', 'ctrlEnter', 'customWysiwygMobileToolbar', 'customWysiwygToolbar', 'esc', 'focus', 'keydown', 'select', 'unSelect'],
+    },
+    {
+        valid: (v) => !v || isstr(v), //icon給undefined等空值於vditor代表不載入圖示, 不視為未給
+        keys: ['icon'],
+    },
+]
+
+
+//pickSettings, 取settings內之有效設定, 回傳新物件, 不改動使用端之物件; 非一般物件視為未給
+function pickSettings(settings) {
+    if (!isPlainObj(settings)) {
+        return {}
+    }
+    let r = { ...settings }
+    each(settingKinds, ({ valid, keys }) => {
+        each(keys, (k) => {
+            if (!(k in r)) {
+                return true //跳出換下一個
+            }
+            if (!valid(r[k])) {
+                delete r[k]
+            }
+            else if (valid === isobj) {
+                r[k] = { ...r[k] } //vditor合併時以物件自身之hasOwnProperty判斷, 無原型之物件會拋錯, 故轉為一般物件
+            }
+        })
+    })
+    return r
+}
+
+
+//mergeHint, settings.hint與組件預設合併到第二層, 使用端之鍵優先, 型別不符之鍵視為未給; extend只留可供vditor執行之項目
+function mergeHint(hint) {
+    let r = {
+        ...def_settings.hint,
+        ...hint,
+    }
+    r.parse = isbol(r.parse) ? r.parse : def_settings.hint.parse
+    r.delay = numOr(r.delay, def_settings.hint.delay, { use: 'timer' })
+    r.extend = filter(isarr(r.extend) ? r.extend : [], (v) => {
+        return isobj(v) && isestr(v.key) && isfun(v.hint)
+    })
+    if (!isobj(r.emoji)) {
+        delete r.emoji
+    }
+    return r
+}
+
+
+//genHintMark, 產生keyHint之標記項目供vditor置入其提示元素, 觸發字串以屬性tpht保存並由getUseHint取回, 須跳脫方能原樣取回
+function genHintMark(keyHint) {
+    return {
+        html: `<div name="tar" tpht="${htmlEncode(keyHint, { onlySymbols: true })}" style="display:none;"></div>`,
+        value: '',
+    }
+}
+
+
 /**
  * 基於vditor之markdown編輯器組件，vditor本體與其樣式已打包至dist，故使用時不需再由外部引入vditor之js與css。
  * 但vditor於執行期仍會以script或link動態下載lute(markdown引擎)、i18n語系、icons圖示、content-theme樣式等資源，
@@ -235,9 +359,9 @@ let def_settings = {
  *   opened: 已開啟，內層內容過場已結束且位置不再變動
  * 由BuildPopper依內層內容自身之transitionend落定，事件未觸發(如高負載)時由逾時後備落定，故state必定會落定；關閉無過場，由opened(開啟中途關閉則由opening)直接成為hidden，不使用hiding。未設keyHint時不會顯示提示區，state恆為hidden
  *
- * @vue-prop {String} [value=''] 輸入markdown字串，為編輯器內容之唯一來源(settings.value與settings.cache之內容於初始化完成時皆被value取代)，可使用v-model雙向綁定，亦可只給value並於input事件內回寫或不回寫，null與undefined視為''，其他非字串會轉為字串，預設為''。編輯器初始化完成時載入當下之value(含初始化期間父層才給予之資料)並作為復原起點；之後value變更時，若等於組件最後回拋之值或編輯器當前內容則為回寫而不重載(比對時忽略結尾空白與換行符\r\n、\n之差異，開頭空白之增減屬內容變更)，否則以value為準載入：使用者尚未編輯時變更後之內容即成為新的復原起點，已有編輯則保留復原歷史；載入時若編輯區持有焦點，游標不保留。換載另一份文件或需捨棄編輯時，請以key重建組件
- * @vue-prop {Number} [height=400] 輸入編輯器高度數字，單位為px，預設為400
- * @vue-prop {Object} [settings={}] 輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響
+ * @vue-prop {String} [value=''] 輸入markdown字串，為編輯器內容之唯一來源(settings.value與settings.cache之內容於初始化完成時皆被value取代)，可使用v-model雙向綁定，亦可只給value並於input事件內回寫或不回寫，null與undefined視為''，其他非字串會轉為字串(無法轉為字串者視為'')，預設為''。編輯器初始化完成時載入當下之value(含初始化期間父層才給予之資料)並作為復原起點；之後value變更時，若等於組件最後回拋之值或編輯器當前內容則為回寫而不重載(比對時忽略結尾空白與換行符\r\n、\n之差異，開頭空白之增減屬內容變更)，否則以value為準載入：使用者尚未編輯時變更後之內容即成為新的復原起點，已有編輯則保留復原歷史；載入時若編輯區持有焦點，游標不保留。換載另一份文件或需捨棄編輯時，請以key重建組件
+ * @vue-prop {Number} [height=400] 輸入編輯器高度數字，單位為px，須為0以上，未給或無效時採用settings.height，兩者皆無則預設為400
+ * @vue-prop {Object} [settings={}] 輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵型別不符者(例如settings.preview給null、settings.toolbar給字串)亦視為未給。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響
  * @vue-prop {String} [settings.mode='wysiwyg'] 輸入編輯模式字串，可選'sv'(分割預覽，編輯區為原始碼textarea，右側為預覽區)、'ir'(即時渲染)、'wysiwyg'(所見即所得)，預設為'wysiwyg'
  * @vue-prop {String} [settings.lang='zh_TW'] 輸入語系字串，可選'zh_CN'、'zh_TW'、'en_US'、'ja_JP'、'ko_KR'、'ru_RU'、'sv_SE'、'fr_FR'、'pt_BR'，預設為'zh_TW'
  * @vue-prop {String} [settings.theme='classic'] 輸入編輯器主題字串，可選'classic'、'dark'，預設為'classic'
@@ -246,13 +370,17 @@ let def_settings = {
  * @vue-prop {String} [settings.icon='ant'] 輸入工具列圖示組字串，可選'ant'、'material'，圖示檔由settings.cdn下載，預設為'ant'
  * @vue-prop {Array} [settings.toolbar=['詳見原始碼']] 輸入工具列項目陣列，預設詳見原始碼處def_settings->toolbar
  * @vue-prop {String} [settings.placeholder=''] 輸入編輯器無內容時顯示之提示字串，預設為''
- * @vue-prop {String|Array} [keyHint=''] 輸入打字時調用提示區之完整觸發字串或其陣列，例如給予'/ht'則輸入「/ht」即顯示提示區，亦可給予'@'、'/ht'等任意字串，或給予['/ht','/kw']陣列註冊多組，給予''則不啟用提示區，預設為''。觸發字串須位於行首或其前方為空白字元方會生效，且點選提示項目後會移除游標前本次輸入之觸發字串再插入(游標已移離觸發字串時則只插入)。分割預覽模式(sv)不支援提示區(vditor 4起於分割預覽停用提示，編輯區為textarea而無游標位置可定位)，該模式下輸入觸發字串只是一般文字，不顯示提示區
- * @vue-prop {Number} [hintTimeDetect=100] 輸入偵測提示區之debounce時間數字，單位為ms，預設100。因vditor之編輯回調options.input為debounce機制，打字時每次按鍵皆重新計時，停止打字後才觸發，而提示區偵測與value回拋皆由該回調驅動，故此值即為打完keyHint後至提示區出現之延遲，亦為v-model同步之延遲；vditor原生預設為800ms，另因其同時決定undo還原點之合併粒度，給予過小值會使undo變得瑣碎。sv模式之options.input為每次輸入即同步觸發，v-model同步不受此值影響(sv模式不支援提示區，見keyHint)
- * @vue-prop {String} [hintBackgroundColor='#fff'] 輸入提示窗背景顏色字串，預設'#fff'
- * @vue-prop {Boolean} [hintShadow=true] 輸入提示窗是否顯示陰影布林值，預設true
- * @vue-prop {String} [hintShadowStyle='0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'] 輸入提示窗陰影樣式字串，預設'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'
- * @vue-prop {Number} [cmpZIndex=3000] 輸入提示窗使用z-index數字，預設3000
- * @vue-prop {Boolean} [editable=true] 輸入是否為編輯模式布林值，給予false則編輯器為唯讀，可隨時切換(例如父層上傳資料期間鎖定編輯)，預設true。唯讀期間組件維持編輯區不可編輯、編輯類工具列與復原重做停用，鎖定時編輯區失焦並關閉提示區，編輯區內之按鍵、輸入(含其內之表單控制項)、核取方塊、圖片與內容下方空白處之點擊，以及停用中之工具列按鈕皆不交由vditor處理，使用者無法改動內容。唯讀期間同原生readonly，編輯區仍可以Tab鍵聚焦(內容超出時可捲動，可聚焦其中之連結、核取方塊、表格與程式碼區塊)，滑鼠、觸控等非鍵盤取得之焦點則不保留；焦點位於編輯區內時其按鍵不往外傳遞(頁面於capture階段之監聽仍收得到，並保留Tab移動焦點、捲動、開啟連結、複製等瀏覽器預設行為)。唯讀期間settings.focus、settings.blur(由組件代為呼叫)、settings.select、settings.unSelect、settings.link.click與圖片預覽照常，settings.keydown、settings.esc、settings.ctrlEnter不呼叫；自訂工具列項目不由組件停用，鎖定前已開始之settings.upload上傳與settings.comment評論功能不在唯讀保證內。唯讀期間父層仍可變更value；鎖定前之最後輸入可能於鎖定後才回拋
+ * @vue-prop {Number|String} [settings.height=400] 輸入編輯器高度，給數字(單位為px，0以上)或CSS高度字串(例如'auto'、'50vh')，僅於height未給或無效時採用，預設為400
+ * @vue-prop {Number} [settings.undoDelay=100] 輸入編輯回調之debounce時間數字，單位為ms，僅於hintTimeDetect未給或無效時採用，意義同hintTimeDetect，預設為100
+ * @vue-prop {Object} [settings.hint={parse:true,delay:0}] 輸入vditor之提示設定物件，各鍵與組件預設合併而以給予者優先。settings.hint.extend之自備提示與keyHint並存，自備者在前、keyHint所產生者在後，給予之陣列不會被改動；自備提示與內建表情提示維持vditor原行為(顯示vditor之提示清單、不使編輯區失焦)，不開啟提示區；關鍵字與keyHint相同時依vditor行為由keyHint生效。settings.hint.delay為顯示提示前之等候毫秒數，提示區偵測之等候時間隨之延長，至多60秒
+ * @vue-prop {String|Array} [keyHint=''] 輸入打字時調用提示區之完整觸發字串或其陣列，例如給予'/ht'則輸入「/ht」即顯示提示區，亦可給予'@'、'/ht'等任意字串，或給予['/ht','/kw']陣列註冊多組，給予''則不啟用提示區，陣列內非字串、空字串與重複者不計，預設為''。觸發字串可含任意字元，原樣交給content slot；惟以鍵盤輸入後即被markdown語法轉換者、只由空白組成者，以及於首字元以外處含半形冒號或只為半形冒號者(冒號為vditor內建表情提示之關鍵字)不會觸發。輸入之文字須恰為觸發字串方顯示提示區，其後另接其他文字者不顯示。觸發字串須位於行首或其前方為空白字元方會生效，且點選提示項目後會移除游標前本次輸入之觸發字串再插入(游標已移離觸發字串時則只插入)。分割預覽模式(sv)不支援提示區(vditor 4起於分割預覽停用提示，編輯區為textarea而無游標位置可定位)，該模式下輸入觸發字串只是一般文字，不顯示提示區
+ * @vue-prop {Number} [hintTimeDetect=100] 輸入偵測提示區之debounce時間數字，單位為ms，可給0至2147483647，未給或無效時採用settings.undoDelay，兩者皆無則預設100。因vditor之編輯回調options.input為debounce機制，打字時每次按鍵皆重新計時，停止打字後才觸發，而提示區偵測與value回拋皆由該回調驅動，故此值即為打完keyHint後至提示區出現之延遲，亦為v-model同步之延遲；vditor原生預設為800ms，另因其同時決定undo還原點之合併粒度，給予過小值會使undo變得瑣碎。sv模式之options.input為每次輸入即同步觸發，v-model同步不受此值影響(sv模式不支援提示區，見keyHint)
+ * @vue-prop {Number} [hintBorderRadius=4] 輸入提示窗圓角數字，單位為px，須為0以上，無效時採用預設，預設4
+ * @vue-prop {String} [hintBackgroundColor='#fff'] 輸入提示窗背景顏色字串，非字串或空白時採用預設，預設'#fff'
+ * @vue-prop {Boolean} [hintShadow=true] 輸入提示窗是否顯示陰影布林值，僅給予false時不顯示，預設true
+ * @vue-prop {String} [hintShadowStyle='0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'] 輸入提示窗陰影樣式字串，取第一個分號以前之內容，非字串或空白時採用預設，不顯示陰影請給hintShadow=false，預設'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'
+ * @vue-prop {Number} [cmpZIndex=3000] 輸入提示窗使用z-index整數，無效時採用預設，預設3000
+ * @vue-prop {Boolean} [editable=true] 輸入是否為編輯模式布林值，給予false則編輯器為唯讀，可隨時切換(例如父層上傳資料期間鎖定編輯)，預設true。唯讀期間組件維持編輯區不可編輯、編輯類工具列與復原重做停用，鎖定時編輯區失焦並關閉提示區，編輯區內之按鍵、輸入(含其內之表單控制項)、核取方塊、圖片與內容下方空白處之點擊，以及停用中之工具列按鈕皆不交由vditor處理，使用者無法改動內容；圖片位於連結內者，點擊該圖片視同點擊該連結(由vditor另開分頁，或呼叫settings.link.click)。唯讀期間同原生readonly，編輯區仍可以Tab鍵聚焦(內容超出時可捲動，可聚焦其中之連結、核取方塊、表格與程式碼區塊)，滑鼠、觸控等非鍵盤取得之焦點則不保留(分割預覽模式之編輯區為唯讀之textarea，瀏覽器對其滑鼠點擊視同鍵盤聚焦，故保留)；焦點位於編輯區內時其按鍵不往外傳遞(頁面於capture階段之監聽仍收得到，並保留Tab移動焦點、捲動、開啟連結、複製等瀏覽器預設行為)。唯讀期間settings.focus、settings.blur(由組件代為呼叫)、settings.select、settings.unSelect、settings.link.click與圖片預覽照常，settings.keydown、settings.esc、settings.ctrlEnter不呼叫；自訂工具列項目不由組件停用，鎖定前已開始之settings.upload上傳與settings.comment評論功能不在唯讀保證內。唯讀期間父層仍可變更value；鎖定前之最後輸入可能於鎖定後才回拋
  * @vue-event {String} input 編輯器內容變更時發射(使用者輸入、刪除、貼上、工具列操作、復原或重做，或由提示區點選插入內容)，帶出當前markdown字串，供v-model接收；wysiwyg與ir模式多數輸入於停止輸入hintTimeDetect毫秒後發射，sv模式每次輸入即發射；組件銷毀時尚未發射之最後輸入不再回拋
  * @vue-slot {Object} content 提示區內容之渲染slot，需搭配keyHint使用，slot props為{ hint, funInsert, funHide }，hint為當前觸發之keyHint字串，funInsert(v)為插入v至編輯器游標處之函數(v以HTML片段插入，含使用者輸入等不可信資料時須由呼叫端跳脫；唯讀或編輯器未就緒時不插入)，funHide()為隱藏提示區之函數
  */
@@ -270,11 +398,11 @@ export default {
         },
         height: {
             type: Number,
-            default: 400,
+            default: null, //未給時依settings.height而定, 皆無才用defHeight, 見useHeight
         },
         settings: {
             type: Object,
-            default: () => {},
+            default: () => ({}),
         },
         keyHint: {
             type: [String, Array],
@@ -282,15 +410,15 @@ export default {
         },
         hintTimeDetect: {
             type: Number,
-            default: 100,
+            default: null, //未給時依settings.undoDelay而定, 皆無才用defUndoDelay, 見useUndoDelay
         },
         hintBorderRadius: {
             type: Number,
-            default: 4,
+            default: defHintBorderRadius,
         },
         hintBackgroundColor: {
             type: String,
-            default: '#fff',
+            default: defHintBackgroundColor,
         },
         hintShadow: {
             type: Boolean,
@@ -298,11 +426,11 @@ export default {
         },
         hintShadowStyle: {
             type: String,
-            default: '0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)',
+            default: defHintShadowStyle,
         },
         cmpZIndex: {
             type: Number,
-            default: 3000,
+            default: defCmpZIndex,
         },
         editable: {
             type: Boolean,
@@ -358,6 +486,7 @@ export default {
         vo.lockObserver = null //唯讀期間監看工具列與編輯區之MutationObserver, 存在即代表唯讀已套用(isLockApplied)
         vo.lockTypes = [] //鎖定當下已停用之工具列項目, 供唯讀期間檢查是否被重新啟用
         vo.fLockGuard = null //唯讀期間攔截vditor處理之監聽函數(LOCK_EVENTS, 由guardLock處置)
+        vo.hintTimer = null //提示區偵測之計時器, 同時至多一個(detectAndShowHint、stopDetectHint)
 
     },
     mounted: function() {
@@ -471,6 +600,9 @@ export default {
         let stagePrev = vo.stage
         vo.stage = 'destroyed'
 
+        //stopDetectHint, 停止提示區偵測
+        vo.stopDetectHint()
+
         //unwatchLock, 停止唯讀監看
         vo.unwatchLock()
 
@@ -538,16 +670,48 @@ export default {
         },
 
         keyHints: function() {
+            //keyHints, 有效之觸發字串陣列(非空字串且不重複), 註冊提示與偵測提示區皆只用此
+            let vo = this
+            let ks = isestr(vo.keyHint) ? [vo.keyHint] : vo.keyHint
+            if (!isarr(ks)) {
+                return []
+            }
+            return uniq(filter(ks, (v) => isestr(v)))
+        },
+
+        userSettings: function() {
+            //userSettings, 使用端settings內之有效設定
+            let vo = this
+            return pickSettings(vo.settings)
+        },
+
+        useHeight: function() {
+            //useHeight, 編輯器高度: 依序取height、settings.height(數字或CSS高度字串)、預設
+
             let vo = this
 
-            //hts
-            let hts = vo.keyHint
-            if (isestr(vo.keyHint)) {
-                hts = [vo.keyHint]
+            let h = numOr(vo.height, null, { min: 0 })
+            if (h !== null) {
+                return h
             }
-            // console.log('hts', hts)
 
-            return hts
+            let sh = vo.userSettings.height
+            h = numOr(sh, null, { min: 0 })
+            if (h !== null) {
+                return h
+            }
+            if (isestr(sh) && CSS.supports('height', sh)) {
+                return sh //vditor收數字與字串, 字串原樣寫入style.height(vditor/src/ts/ui/initUI.ts:17-21)
+            }
+
+            return defHeight
+        },
+
+        useUndoDelay: function() {
+            //useUndoDelay, 編輯回調之防抖時間: 依序取hintTimeDetect、settings.undoDelay、預設
+            let vo = this
+            let def = numOr(vo.userSettings.undoDelay, defUndoDelay, { use: 'timer' })
+            return numOr(vo.hintTimeDetect, def, { use: 'timer' })
         },
 
         useSettings: function() {
@@ -557,43 +721,48 @@ export default {
 
             let st = {
                 ...def_settings,
-                ...vo.settings,
+                ...vo.userSettings,
             }
             // console.log('st', st)
 
             //add height
-            st.height = vo.height
+            st.height = vo.useHeight
 
             //add undoDelay, vditor之options.input是包在setTimeout(..., undoDelay)內, 且前面有clearTimeout,
             //即為debounce: 打字時每次按鍵都重新計時, 停止打字後才觸發。
             //而偵測keyHint之detectAndShowHint與v-model回拋皆由options.input驅動, 故此值即為提示區之偵測延遲,
             //vditor預設800ms過久, 會讓提示區與v-model都慢一拍
-            st.undoDelay = vo.hintTimeDetect
+            st.undoDelay = vo.useUndoDelay
 
-            //extend
-            let extend = []
-            each(vo.keyHints, (v) => {
-                if (!isestr(v)) {
-                    return true //跳出換下一個
-                }
-                let ht = {
-                    key: v,
+            //keyHints, 於建立編輯器時採用, 之後keyHint變更不生效, 故註冊與偵測皆用此快照
+            let keyHints = vo.keyHints
+
+            //extend, 由keyHint產生之提示: vditor以關鍵字後之文字value呼叫, 輸入恰為某一觸發字串時回傳其標記, 否則回傳空陣列使vditor不顯示提示
+            let extend = map(keyHints, (key) => {
+                return {
+                    key,
                     hint: async (value) => {
-                        // console.log('hint.extend hint', value)
-                        let ts = [
-                            {
-                                html: `<div name="tar" tpht="${v}" style="display:none;"></div>`,
-                                value: '',
-                            },
-                        ]
-                        return ts
+                        let v = `${key}${value}`
+                        return keyHints.includes(v) ? [genHintMark(v)] : []
                     },
                 }
-                extend.push(ht)
             })
-            //hint, 以新物件寫入extend, 避免改寫呼叫端settings.hint或模組層def_settings.hint(vditor亦會往extend陣列push項目, vditor/src/ts/hint/index.ts:22)
-            st.hint = { ...st.hint, extend }
+
+            //hint, 以新物件與新陣列寫入extend, 避免改寫呼叫端settings.hint或模組層def_settings.hint(vditor亦會往extend陣列push項目, vditor/src/ts/hint/index.ts:22);
+            //使用端自備者在前, 同一關鍵字時vditor執行後註冊者, 即本組件之提示區
+            let hint = mergeHint(st.hint)
+            st.hint = { ...hint, extend: [...hint.extend, ...extend] }
             // console.log('st.hint.extend', st.hint.extend)
+
+            //focus、blur, 可編輯時由vditor呼叫、唯讀時由guardLock代為呼叫, 失敗時皆只輸出而不影響後續步驟
+            each(['focus', 'blur'], (k) => {
+                let f = st[k]
+                if (isfun(f)) {
+                    st[k] = function(...args) {
+                        callUserFun(`settings.${k}`, f, this, args)
+                    }
+                }
+            })
 
             //add input
             st.input = (value) => {
@@ -611,7 +780,7 @@ export default {
                 vo.valueEmittedLast = value
 
                 //detectAndShowHint
-                vo.detectAndShowHint(value)
+                vo.detectAndShowHint(keyHints, st.hint.delay)
 
                 //emit, 內容一變更即回拋; 裁決(2026-10-04): 回拋後資料之去向(同步至其他組件、上傳伺服器)與上傳期間之鎖定(editable)皆由父層負責
                 vo.$emit('input', value)
@@ -644,10 +813,7 @@ export default {
 
             let vo = this
 
-            if (isNumber(vo.hintBorderRadius)) {
-                return `border-radius:${vo.hintBorderRadius}px;`
-            }
-            return ''
+            return `border-radius:${numOr(vo.hintBorderRadius, defHintBorderRadius, { min: 0 })}px;`
         },
 
         useHintBackgroundColor: function() {
@@ -655,7 +821,7 @@ export default {
 
             let vo = this
 
-            return convertColor(vo.hintBackgroundColor)
+            return convertColor(isBlank(vo.hintBackgroundColor) ? defHintBackgroundColor : vo.hintBackgroundColor)
         },
 
         useHintShadow: function() {
@@ -663,18 +829,20 @@ export default {
 
             let vo = this
 
-            //check
-            if (!vo.hintShadow) {
+            //check, 僅false為不顯示
+            if (vo.hintShadow === false) {
                 return ''
             }
 
-            //hintShadowStyle
-            let s = replace(vo.hintShadowStyle, ';', '')
-            if (s !== '') {
-                return `box-shadow:${s};`
-            }
+            //hintShadowStyle, 取第一個分號以前之內容
+            let s = isBlank(vo.hintShadowStyle) ? '' : vo.hintShadowStyle.split(';')[0]
+            return `box-shadow:${isBlank(s) ? defHintShadowStyle : s};`
+        },
 
-            return ''
+        useCmpZIndex: function() {
+            //useCmpZIndex, z-index只收整數
+            let vo = this
+            return iseint(vo.cmpZIndex) ? cint(vo.cmpZIndex) : defCmpZIndex
         },
 
     },
@@ -751,9 +919,9 @@ export default {
                 vo.applyEditable()
             }
 
-            //afterUser, 呼叫端自帶之settings.after, 依vditor原呼叫方式以其合併後之設定為接收者
+            //afterUser, 呼叫端自帶之settings.after, 依vditor原呼叫方式以其合併後之設定為接收者, 失敗時只輸出而不影響就緒
             if (isfun(afterUser)) {
-                afterUser.call(get(editor, 'vditor.options'))
+                callUserFun('settings.after', afterUser, get(editor, 'vditor.options'))
             }
 
         },
@@ -915,6 +1083,18 @@ export default {
                 }
             }
 
+            //link, 點擊連結內之圖片視同點擊該連結: vditor之點擊處理先判圖片(wysiwyg/index.ts:427-433)或只認連結元素本身(preview/index.ts:54-60, 點擊其內之圖片會使瀏覽器以原分頁開啟連結),
+            //故改為對連結元素發出點擊, 由vditor依其連結處理開啟(另開分頁或呼叫settings.link.click); 不在連結內之圖片依下段處置
+            if (type === 'click' && locked && t.tagName === 'IMG') {
+                let link = vo.getImageLink(t)
+                if (isEle(link)) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    link.click()
+                    return
+                }
+            }
+
             //check, 以下僅處理當前模式編輯區內之事件
             let ele = vo.getEditorElement()
             if (!isEle(ele) || !ele.contains(t)) {
@@ -971,7 +1151,7 @@ export default {
                     let opt = get(vo, ['contentEditor', 'vditor', 'options'], null)
                     let f = get(opt, type, null)
                     if (isfun(f)) {
-                        f.call(opt, vo.contentEditor.getValue()) //依vditor原呼叫方式(vditor/src/ts/util/editorCommonEvent.ts:22、:56, 分割預覽之失焦為sv/index.ts:27-31)以合併後之設定為接收者
+                        f.call(opt, vo.contentEditor.getValue()) //useSettings已包裝為不拋錯; 依vditor原呼叫方式(vditor/src/ts/util/editorCommonEvent.ts:22、:56, 分割預覽之失焦為sv/index.ts:27-31)以合併後之設定為接收者
                     }
                 }
 
@@ -1193,42 +1373,6 @@ export default {
             return divContent
         },
 
-        findAnchor: function() {
-            let vo = this
-
-            let pm = genPm()
-
-            let n = 0
-            let t = setInterval(() => {
-                n++
-
-                //check, 非ready(例如組件已銷毀)時停止輪詢, 回傳null由呼叫端略過
-                if (vo.stage !== 'ready') {
-                    clearInterval(t)
-                    pm.resolve(null)
-                    return
-                }
-
-                //funGetDivTrigger
-                let ele = vo.funGetDivTrigger()
-
-                //check
-                if (isEle(ele)) {
-                    clearInterval(t)
-                    pm.resolve(ele)
-                }
-
-                //check
-                if (n > 100) {
-                    clearInterval(t)
-                    pm.reject('can not find the ele')
-                }
-
-            }, 50)
-
-            return pm
-        },
-
         getUseHint: function(divTrigger) {
             // let vo = this
 
@@ -1242,13 +1386,39 @@ export default {
             return tpht
         },
 
-        detectAndShowHint: function(v) {
+        isHintTyped: function(keyHints) {
+            //游標前之文字是否以任一觸發字串結尾, 且該字串位於行首或其前為空白; 文字之取法與空白之判定同vditor(vditor/src/ts/hint/index.ts之render、getKey)
+
             let vo = this
 
-            //check
-            if (!isearr(vo.keyHints)) {
-                return
+            let range = vo.getHintRange()
+            if (!range) {
+                return false
             }
+            let s = range.startContainer.textContent.substring(0, range.startOffset)
+            return some(keyHints, (v) => {
+                if (!isestr(v) || !s.endsWith(v)) {
+                    return false
+                }
+                let c = s.charAt(s.length - v.length - 1)
+                return c === '' || c === ' ' || c === '\u00a0'
+            })
+        },
+
+        stopDetectHint: function() {
+            //停止提示區偵測
+            let vo = this
+            clearInterval(vo.hintTimer)
+            vo.hintTimer = null
+        },
+
+        detectAndShowHint: function(keyHints, delay) {
+            //偵測並顯示提示區, 由編輯回調st.input呼叫, keyHints為有效之觸發字串陣列, delay為vditor顯示提示前之等候毫秒數
+
+            let vo = this
+
+            //stopDetectHint, 新的輸入先停掉前一次偵測, 同時至多一個計時器
+            vo.stopDetectHint()
 
             //check, 分割預覽不支援提示區: vditor 4起於分割預覽停用提示(vditor/src/ts/hint/index.ts:26-29之render直接隱藏提示元素並返回、:133-137之fillEmoji不處理, 編輯區為textarea而無游標位置可定位),
             //提示錨點恆為隱藏, 輪詢與插入皆無意義, 故不偵測(輸入照常回拋)
@@ -1256,39 +1426,45 @@ export default {
                 return
             }
 
-            //findAnchor
-            vo.findAnchor()
-                .then((divTrigger) => {
-                    // console.log('divTrigger', divTrigger)
+            //check, 游標前非觸發字串(含未設觸發字串)時不偵測
+            if (!vo.isHintTyped(keyHints)) {
+                return
+            }
 
-                    //check, 輪詢期間組件已銷毀或已被鎖定時不顯示提示區
-                    if (!isEle(divTrigger) || vo.stage !== 'ready' || !vo.editable) {
-                        return
-                    }
+            //hintTimer, 等待vditor顯示本組件之標記, 至多等delay加5秒且不逾60秒, 期滿靜默結束
+            let n = Math.ceil(Math.min(delay + 5000, 60000) / 50)
+            vo.hintTimer = setInterval(() => {
+                n--
 
-                    //check
-                    if (divTrigger.style.display === 'none') {
-                        return
-                    }
-                    // console.log('divTrigger', divTrigger)
+                //check, 期滿、已被鎖定時停止(組件銷毀時由beforeDestroy停止)
+                if (n < 0 || !vo.editable) {
+                    vo.stopDetectHint()
+                    return
+                }
 
-                    //完全透明
-                    // divTrigger.style.opacity = 0 //因顯示之後再偵測隱藏會有顯隱問題, 使用者體驗不佳, 改為使用css強制隱藏
+                //check, vditor尚未顯示提示, 或顯示者非本組件之標記(內建表情、使用端自備之提示)、非游標前之觸發字串(先前之標記)時不處理
+                let divTrigger = vo.funGetDivTrigger()
+                if (!isEle(divTrigger) || divTrigger.style.display === 'none') {
+                    return
+                }
+                let useHint = vo.getUseHint(divTrigger)
+                if (!vo.isHintTyped([useHint])) {
+                    return
+                }
 
-                    //顯示時取得與儲存useHint
-                    vo.useHint = vo.getUseHint(divTrigger)
-                    // console.log('divTrigger', divTrigger, 'useHint', vo.useHint)
+                //stopDetectHint
+                vo.stopDetectHint()
 
-                    //evShow, 第1參數為buildPopper之mode(需等於data.mode才會顯示), 非kind
-                    vo.evShow('popup', 'call')
+                //顯示時儲存useHint
+                vo.useHint = useHint
 
-                    //blur, 編輯器移除焦點, 避免使用者此時通過鍵盤刪除或再變更
-                    vo.contentEditor.blur()
+                //evShow, 第1參數為buildPopper之mode(需等於data.mode才會顯示), 非kind
+                vo.evShow('popup', 'call')
 
-                })
-                .catch((err) => {
-                    console.log(err)
-                })
+                //blur, 編輯器移除焦點, 避免使用者此時通過鍵盤刪除或再變更
+                vo.contentEditor.blur()
+
+            }, 50)
 
         },
 
@@ -1329,6 +1505,22 @@ export default {
             let vo = this
             let mode = vo.contentEditor.getCurrentMode()
             return get(vo, ['contentEditor', 'vditor', mode, 'element'], null)
+        },
+
+        getImageLink: function(img) {
+            //取得圖片所在之連結元素, 限於當前模式之編輯區或預覽區內; 所見即所得與預覽區之連結為a元素, 即時渲染為data-type="a"之元素, 不在連結內時回傳null
+
+            let vo = this
+
+            let box = img.closest('.vditor-preview')
+            if (!isEle(box)) {
+                box = vo.getEditorElement()
+            }
+            let link = img.closest('a[href], [data-type="a"]')
+            if (isEle(box) && isEle(link) && box.contains(link)) {
+                return link
+            }
+            return null
         },
 
         getHintRange: function() {

@@ -358,4 +358,38 @@ describe('e2e-readonly：唯讀鎖定', function() {
 
     }
 
+    for (let mode of MODES) {
+
+        //E2E-015 唯讀時點擊連結內的圖片另開連結
+        //①起點: 示範宿主頁, 唯讀之LINKIMG ②點擊: 連結內之圖片、不在連結內之圖片 ③看到: 新分頁開啟連結; 後者不另開分頁 ④輸入: 無 ⑤之後: 原頁面留在原處 ⑥副作用: 無回傳
+        it(`E2E-015 [${MODE_NAMES[mode]}] 唯讀時點擊連結內的圖片另開連結`, async function() {
+            let { page, context, logs } = await flow.openReady(browser, { mode, doc: 'LINKIMG', editable: '0' })
+            let url0 = page.url()
+            let opened = []
+            context.on('page', (p) => {
+                opened.push(p)
+            })
+            let img = (alt) => page.locator(mode === 'sv' ? '.WVditorFix .vditor-preview img' : '.WVditorFix .vditor-reset[contenteditable] img').and(page.locator(`[alt="${alt}"]`)).and(page.locator(':visible')).first()
+            await waitUntilExist(page, '兩張圖片皆已顯示', () => ['連結圖', '單圖'].every((alt) => [...document.querySelectorAll(`.WVditorFix img[alt="${alt}"]`)].some((e) => e.offsetParent !== null && e.complete && e.naturalWidth > 0)))
+            let [tab] = await Promise.all([context.waitForEvent('page', { timeout: 5000 }), img('連結圖').click()])
+            await tab.waitForURL('**/node_modules/vditor/package.json', { timeout: 5000 }) //①
+            await tab.close()
+            assert.strictEqual(page.url(), url0) //②
+            assert.strictEqual(await page.locator('.WVditorFix').count(), 1) //②
+            await img('單圖').click()
+            await page.waitForTimeout(800) //負向觀察窗: 不得另開分頁、不得改動或回傳
+            assert.strictEqual(opened.length, 1) //①③
+            assert.strictEqual(page.url(), url0) //③
+            let zoomed = await page.evaluate(() => [...document.querySelectorAll('.vditor-img')].some((e) => e.offsetParent !== null || getComputedStyle(e).display !== 'none'))
+            let nInputs = await page.evaluate(() => [...document.querySelectorAll('.WVditorFix .vditor-panel input')].filter((e) => e.offsetParent !== null).length)
+            assert.strictEqual(zoomed, mode === 'sv') //④
+            assert.strictEqual(nInputs, 0) //④
+            let info = await hostInfo(page)
+            assert.deepStrictEqual(info.inputs, []) //⑤
+            assert.strictEqual(info.mdout, DOCS.LINKIMG) //⑤
+            assert.deepStrictEqual(logs, []) //⑥
+        })
+
+    }
+
 })

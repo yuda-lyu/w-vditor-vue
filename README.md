@@ -27,7 +27,7 @@ A wrapper vditor for vue.
 
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
-| WVditorVue | [value], [height], [settings], [settings.mode], [settings.lang], [settings.theme], [settings.cdn], [settings.i18n], [settings.icon], [settings.toolbar], [settings.placeholder], [keyHint], [hintTimeDetect], [hintBackgroundColor], [hintShadow], [hintShadowStyle], [cmpZIndex], [editable] | 基於vditor之markdown編輯器組件，vditor本體與其樣式已打包至dist，故使用時不需再由外部引入vditor之js與css。 事件:input |
+| WVditorVue | [value], [height], [settings], [settings.mode], [settings.lang], [settings.theme], [settings.cdn], [settings.i18n], [settings.icon], [settings.toolbar], [settings.placeholder], [settings.height], [settings.undoDelay], [settings.hint], [keyHint], [hintTimeDetect], [hintBorderRadius], [hintBackgroundColor], [hintShadow], [hintShadowStyle], [cmpZIndex], [editable] | 基於vditor之markdown編輯器組件，vditor本體與其樣式已打包至dist，故使用時不需再由外部引入vditor之js與css。 事件:input |
 
 <!-- wpt:api:end -->
 
@@ -115,6 +115,29 @@ w-vditor-vue bundles vditor `^4.0.1` (3.x had a preview XSS fixed in 4.0.1: GHSA
 - `settings.mode='sv'` (split preview): the editing area is a plain `<textarea>` in vditor 4. Read-only (`editable=false`) still behaves like the native `readonly` (focusable by Tab, scrollable, selectable, not editable); the component sets `readOnly` on the textarea because vditor 4 uses `disabled`, which cannot be focused or selected.
 - `keyHint` (the hint area) is **not supported in `sv` mode**: vditor 4 disables hints there. Typing the trigger string is plain text and no hint area is shown. `wysiwyg` and `ir` modes are unchanged.
 - The `input` event is still emitted on every change; in `sv` mode it is emitted for every input without debounce, as before.
+
+## Breaking changes
+
+### 晚於 1.0.110
+
+給予有效值且未使用下列各項者,行為不變。
+
+| 對象 | 改前 | 改後 | 使用端該怎麼改 |
+|---|---|---|---|
+| `settings.height` | 不生效,高度一律依 `height`(預設 400) | `height` 未給或無效時生效,可給數字或 CSS 高度字串(例如 `'auto'`、`'50vh'`) | 不要採用者,移除 `settings.height` |
+| `settings.undoDelay` | 不生效,一律依 `hintTimeDetect`(預設 100) | `hintTimeDetect` 未給或無效時生效 | 不要採用者,移除 `settings.undoDelay`;給 vditor 慣用之 800 者,`input` 事件與提示區會較原本晚出現 |
+| `settings.hint.extend` | 不生效 | 自備之提示與 `keyHint` 並存;關鍵字相同時由 `keyHint` 生效 | 不要顯示者,移除該項;要同時使用者,給不同之關鍵字 |
+| `settings.hint` 只給部分鍵 | 其餘鍵採 vditor 之預設(`delay` 為 200),提示區不出現 | 其餘鍵採元件之預設(`parse: true`、`delay: 0`),提示區照常出現;`delay` 大於 0 時,提示區等該時間後出現 | 要延後顯示者,明給 `settings.hint.delay` |
+| `height` 給字串(例如 `'auto'`) | 原樣成為 CSS 高度 | 只收 0 以上之數字(含數字字串),其餘視為未給 | CSS 高度字串改給 `settings.height` |
+| `settings` 各鍵型別不符(例如 `preview: null`、`toolbar: 'bold'`) | 停留在載入圖示或拋出錯誤 | 視為未給,採預設 | 無 |
+| `settings` 給類別實例、陣列或字串 | 展開後使用 | 視為未給 | 改給一般物件(例如 `{ ...obj }`) |
+| 提示區之開啟條件 | 只要 vditor 顯示提示即開啟,包括內建表情之 `:` 與觸發字串後另接文字(`/htx`) | 輸入之文字恰為某一 `keyHint` 時才開啟;內建表情與自備之提示維持 vditor 原行為 | 以 `:` 為觸發字串者,改用其他字元(冒號為 vditor 內建表情之關鍵字) |
+| `keyHint` 之觸發字串 | 未載明可用之字元 | 可含任意字元,原樣交給 `content` slot | 自行改寫過觸發字串者,改給原字串 |
+| `hintShadowStyle` 給空字串、`hintShadow` 給 `null` 或 `0` | 不顯示陰影 | 視為未給,顯示預設陰影 | 不要陰影者給 `:hint-shadow="false"` |
+| `hintBorderRadius`、`hintBackgroundColor`、`hintShadowStyle`、`cmpZIndex` 給無效值 | 輸出無效之樣式 | 採各自之預設;數字字串有效 | 無 |
+| `settings.after`、`settings.focus`、`settings.blur` 拋錯或回傳被拒絕之 Promise | 成為未捕捉之錯誤(`after` 之同步拋錯則以 `console.log` 輸出) | 以 `console.error` 輸出一則 `[w-vditor-vue] settings.after執行失敗` 與該錯誤(其中之憑證已遮罩),不影響編輯器 | 以 `window.onerror`、`unhandledrejection` 收集者,改於自己之函數內處理 |
+| `value` 給無法轉為字串之物件或 Symbol | 停留在載入圖示、拋出錯誤或顯示 `Symbol(…)` | 視為空字串 | 無 |
+| 唯讀時點擊連結內之圖片 | 所見即所得與即時渲染無反應;分割預覽離開目前頁面 | 與點擊該連結文字相同,由 vditor 另開分頁或呼叫 `settings.link.click` | 無 |
 
 ## Documentation
 To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-vditor-vue/module-WVditorVue.html).

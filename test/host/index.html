@@ -10,7 +10,14 @@
     - 觀察用紀錄: window.__inputs(元件回傳之內容)、__errs、__after、__fl、__docKeys, 以及#mdout(頁面持有之內容)
     網址參數:
     - mode: 編輯模式wysiwyg、ir、sv
-    - doc: 初始文件鍵(docs.json), NULL為null、NUM為數字12345, 預設ORI
+    - doc: 初始文件鍵(docs.json), NULL為null、NUM為數字12345、NOSTR為無法轉成文字之物件, 預設ORI
+    - height: 編輯器高度(height), 預設300, none為不給; setHeight: settings.height, 數字字樣以數字給予, 其餘(如auto、50vh)以字串給予
+    - undoDelay: settings.undoDelay(毫秒)
+    - hintExtend: 頁面自備之提示(settings.hint.extend), 1為關鍵字「#」、same為與keyHint相同之關鍵字; 自備之陣列另存window.__userExtend
+    - hintDelay、hintParse: settings.hint之delay(毫秒)與parse(0為false), 只給該鍵
+    - cbFail: 頁面之通知函數失敗, 逗號分隔之「名稱:方式」, 名稱為after、focus、blur, 方式為throw(同步拋錯)、reject(回傳之Promise被拒絕)
+    - badSettings: 1為settings各鍵給錯型別
+    - timerLog: 1為記錄頁面上以setInterval建立而未清除之計時器(window.__timers)與建立總數(window.__timersMade)
     - editable: 0為唯讀文件
     - i18n: 1為由頁面自備語系物件(settings.i18n)
     - lang: settings.lang(預設zh_TW)
@@ -19,7 +26,7 @@
     - focusLog: 1為記錄settings.focus與settings.blur之呼叫
     - cbLog: 1為記錄settings.select、unSelect、keydown、esc、ctrlEnter之呼叫(window.__cb)
     - after: 1為記錄settings.after之呼叫
-    - keyHint、hintTimeDetect: 提示區觸發字串(多組以逗號分隔)與偵測延遲
+    - keyHint、hintTimeDetect: 提示區觸發字串(多組以逗號分隔, 以「[」開頭者為JSON陣列)與偵測延遲
     - writeMode: 頁面收到回傳後之回寫方式, sync(同步, 等同v-model)、micro(下一個微任務)、debounce300(停止回傳300ms後)、trim(修整兩端空白)、none(不回寫)、
       delay1000(每筆回傳各自延後1秒回寫, 延遲回寫之協調屬父層責任, 僅供探索其後果)
     - instances: 2為另顯示第二個獨立編輯器; shared: 1為另顯示共用同一份內容之編輯器
@@ -71,7 +78,7 @@
         <textarea id="hostNote" aria-label="備忘" v-model="note"></textarea>
         <w-vditor-vue
             v-if="show"
-            :height="300"
+            :height="height"
             :settings="settings"
             :editable="editable"
             :key-hint="keyHint"
@@ -110,6 +117,24 @@
             console.error(err)
         }
 
+        //timerLog, 記錄以setInterval建立而未清除之計時器, 須於元件建立計時器前安裝
+        if (new URLSearchParams(location.search).get('timerLog') === '1') {
+            window.__timers = new Set()
+            window.__timersMade = 0
+            let fSet = window.setInterval
+            let fClear = window.clearInterval
+            window.setInterval = function(...args) {
+                let id = fSet.apply(window, args)
+                window.__timers.add(id)
+                window.__timersMade++
+                return id
+            }
+            window.clearInterval = function(id) {
+                window.__timers.delete(id)
+                return fClear.call(window, id)
+            }
+        }
+
         //isLoading, 編輯器是否仍在載入(元件以max-height:0遮擋)
         function isLoading() {
             let fix = document.querySelector('.WVditorFix')
@@ -125,6 +150,9 @@
                 }
                 if (key === 'NUM') {
                     return 12345
+                }
+                if (key === 'NOSTR') {
+                    return Object.create(null)
                 }
                 if (!Object.prototype.hasOwnProperty.call(docs, key)) {
                     throw new Error('docs.json無此文件: ' + key)
@@ -191,6 +219,67 @@
                 }
             }
 
+            //keyHint, 觸發字串
+            let keyHint = q.get('keyHint') || ''
+            if (keyHint.startsWith('[')) {
+                keyHint = JSON.parse(keyHint)
+            }
+            else if (keyHint.includes(',')) {
+                keyHint = keyHint.split(',')
+            }
+
+            //高度與回傳間隔由設定物件給予
+            if (q.has('setHeight')) {
+                let h = q.get('setHeight')
+                settings.height = /^\d+$/.test(h) ? Number(h) : h
+            }
+            if (q.has('undoDelay')) {
+                settings.undoDelay = Number(q.get('undoDelay'))
+            }
+
+            //settings.hint, 只給有指定之鍵
+            if (q.has('hintDelay')) {
+                settings.hint = { ...settings.hint, delay: Number(q.get('hintDelay')) }
+            }
+            if (q.get('hintParse') === '0') {
+                settings.hint = { ...settings.hint, parse: false }
+            }
+            if (q.has('hintExtend')) {
+                window.__userExtend = [
+                    {
+                        key: q.get('hintExtend') === 'same' ? [].concat(keyHint)[0] : '#',
+                        hint: async function() {
+                            return [{ html: '<span>自備項目</span>', value: 'UXV' }]
+                        },
+                    },
+                ]
+                settings.hint = { ...settings.hint, extend: window.__userExtend }
+            }
+
+            //頁面之通知函數失敗
+            if (q.has('cbFail')) {
+                for (let s of q.get('cbFail').split(',')) {
+                    let [name, how] = s.split(':')
+                    settings[name] = function() {
+                        window.__fl.push(name)
+                        if (how === 'throw') {
+                            throw new Error('頁面之' + name + '失敗')
+                        }
+                        return Promise.reject(new Error('頁面之' + name + '失敗'))
+                    }
+                }
+            }
+
+            //settings各鍵給錯型別
+            if (q.get('badSettings') === '1') {
+                for (let k of ['hint', 'preview', 'cache', 'counter', 'toolbarConfig', 'outline', 'upload', 'resize', 'comment', 'classes', 'link', 'image', 'fullscreen', 'mode', 'focus']) {
+                    settings[k] = null
+                }
+                for (let k of ['toolbar', 'customRenders', 'value', 'blur', 'select', 'unSelect', 'keydown', 'esc', 'ctrlEnter', 'customWysiwygToolbar', 'icon']) {
+                    settings[k] = 5
+                }
+            }
+
             let writeMode = q.get('writeMode') || 'sync'
             let saveLock = Number(q.get('saveLock') || 0)
             let saveReply = q.get('saveReply') || 'none'
@@ -208,7 +297,8 @@
                         show: q.get('hide') !== '1',
                         settings,
                         editable: q.get('editable') !== '0',
-                        keyHint: (q.get('keyHint') || '').includes(',') ? q.get('keyHint').split(',') : (q.get('keyHint') || ''),
+                        height: q.get('height') === 'none' ? undefined : Number(q.get('height') || 300),
+                        keyHint,
                         hintTimeDetect: q.has('hintTimeDetect') ? Number(q.get('hintTimeDetect')) : undefined, //未給時用元件預設(100ms)
                         content,
                         content2: docs.SECOND,

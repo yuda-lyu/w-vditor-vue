@@ -256,4 +256,25 @@ describe('e2e-readonly-focus：唯讀時之焦點', function() {
 
     }
 
+    for (let mode of MODES) {
+
+        //E2E-008 頁面的焦點通知失敗時焦點行為不變
+        //①起點: 示範宿主頁, 唯讀之LONG, 聚焦與失焦通知皆失敗 ②點擊: 搜尋框 ③看到: 焦點停在編輯區本身 ④輸入: Tab若干次 ⑤之後: 再按Tab離開編輯區 ⑥副作用: 每次通知各記錄一則錯誤
+        it(`E2E-008 [${MODE_NAMES[mode]}] 頁面的焦點通知失敗時焦點行為不變`, async function() {
+            let { page, logs } = await flow.openReady(browser, { mode, doc: 'LONG', editable: '0', cbFail: 'focus:throw,blur:reject' })
+            assert.strictEqual(await tabUntil(page, focusOnEditorItself), true) //①
+            await page.waitForTimeout(300) //負向觀察窗: 以Tab鍵取得之焦點不得被移除
+            assert.strictEqual(await focusOnEditorItself(page), true) //①
+            await page.keyboard.press('Tab')
+            await waitFocusLeft(page) //②
+            await waitUntilExist(page, '失焦通知', () => window.__fl[window.__fl.length - 1] === 'blur')
+            await page.waitForTimeout(300) //負向觀察窗: 被拒絕之Promise不得成為未捕捉之錯誤
+            let { fl } = await hostInfo(page)
+            assert.deepStrictEqual(fl, ['focus', 'blur']) //③
+            assert.strictEqual(logs.length, 2, JSON.stringify(logs)) //④
+            assert.ok(logs.every((v, k) => v.startsWith(`[error] [w-vditor-vue] settings.${fl[k]}執行失敗`)), JSON.stringify(logs)) //④
+        })
+
+    }
+
 })
