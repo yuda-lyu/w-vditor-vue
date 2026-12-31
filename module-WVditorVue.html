@@ -101,7 +101,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>Object</td>
         <td><code>{}</code></td>
         <td>No</td>
-        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵型別不符者(例如settings.preview給null、settings.toolbar給字串)亦視為未給。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
+        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵依vditor之型別定義判定，型別不符者(含null，例如settings.preview、settings.placeholder給null、settings.toolbar給字串)亦視為未給而採預設，惟settings.icon給空值代表不載入圖示；vditor型別定義以外之鍵原樣交給vditor。給予之物件與陣列(含settings.toolbar內之自訂項目)不會被改動。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
     </tr><tr>
         <td><code>settings.mode</code></td>
         <td>String</td>
@@ -137,7 +137,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>String</td>
         <td><code>'ant'</code></td>
         <td>No</td>
-        <td>輸入工具列圖示組字串，可選'ant'、'material'，圖示檔由settings.cdn下載，預設為'ant'</td>
+        <td>輸入工具列圖示組字串，可選'ant'、'material'，圖示檔由settings.cdn下載，給予null、undefined或''等空值時不載入圖示檔(供頁面自備圖示者使用)，未給此鍵或給予非字串之其他值時採用預設，預設為'ant'</td>
     </tr><tr>
         <td><code>settings.toolbar</code></td>
         <td>Array</td>
@@ -191,7 +191,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>String</td>
         <td><code>'#fff'</code></td>
         <td>No</td>
-        <td>輸入提示窗背景顏色字串，非字串或空白時採用預設，預設'#fff'</td>
+        <td>輸入提示窗背景顏色字串，可給色碼(例如'#f00'、'rgb(255,0,0)')或w-component-vue之色名(例如'red'、'red lighten-5')，具名色依w-component-vue之色名對照，與CSS同名之顏色不同(例如'red'為'#f44336')，要CSS標準色者請給色碼，非字串或空白時採用預設，預設'#fff'</td>
     </tr><tr>
         <td><code>hintShadow</code></td>
         <td>Boolean</td>
@@ -299,7 +299,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>Object</td>
         <td><code>{}</code></td>
         <td>No</td>
-        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵型別不符者(例如settings.preview給null、settings.toolbar給字串)亦視為未給。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
+        <td>輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵依vditor之型別定義判定，型別不符者(含null，例如settings.preview、settings.placeholder給null、settings.toolbar給字串)亦視為未給而採預設，惟settings.icon給空值代表不載入圖示；vditor型別定義以外之鍵原樣交給vditor。給予之物件與陣列(含settings.toolbar內之自訂項目)不會被改動。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響</td>
     </tr><tr>
         <td><code>settings.mode</code></td>
         <td>String</td>
@@ -335,7 +335,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>String</td>
         <td><code>'ant'</code></td>
         <td>No</td>
-        <td>輸入工具列圖示組字串，可選'ant'、'material'，圖示檔由settings.cdn下載，預設為'ant'</td>
+        <td>輸入工具列圖示組字串，可選'ant'、'material'，圖示檔由settings.cdn下載，給予null、undefined或''等空值時不載入圖示檔(供頁面自備圖示者使用)，未給此鍵或給予非字串之其他值時採用預設，預設為'ant'</td>
     </tr><tr>
         <td><code>settings.toolbar</code></td>
         <td>Array</td>
@@ -389,7 +389,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
         <td>String</td>
         <td><code>'#fff'</code></td>
         <td>No</td>
-        <td>輸入提示窗背景顏色字串，非字串或空白時採用預設，預設'#fff'</td>
+        <td>輸入提示窗背景顏色字串，可給色碼(例如'#f00'、'rgb(255,0,0)')或w-component-vue之色名(例如'red'、'red lighten-5')，具名色依w-component-vue之色名對照，與CSS同名之顏色不同(例如'red'為'#f44336')，要CSS標準色者請給色碼，非字串或空白時採用預設，預設'#fff'</td>
     </tr><tr>
         <td><code>hintShadow</code></td>
         <td>Boolean</td>
@@ -545,7 +545,7 @@ opened: 已開啟，內層內容過場已結束且位置不再變動
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 05:58:19 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 31 2026 10:43:22 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
