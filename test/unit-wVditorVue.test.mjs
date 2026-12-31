@@ -7,6 +7,7 @@ import { mock } from 'node:test'
 import { fileURLToPath } from 'url'
 import Vue from 'vue'
 import htmlDecode from 'wsemi/src/htmlDecode.mjs'
+import settingKinds from '../src/js/settingKinds.mjs'
 import { loadComponent, createVm, FakeEle } from './tools/loadWVditorVue.mjs'
 
 
@@ -281,17 +282,163 @@ describe('unit-wVditorVue：元件之設定、提示區與唯讀', function() {
             }
         })
 
-        it('UV-007 未列之鍵原樣交給編輯器，且不改動使用端之物件', function() {
+        it('UV-007 型別定義以外之鍵原樣交給編輯器，且不改動使用端之物件', function() {
             let extend = [{ key: '#', hint: async () => [] }]
-            let settings = { placeholder: '請輸入', theme: 'dark', mode: null, hint: { extend }, height: 'abc', undoDelay: 1500 }
+            let other = { a: 1 }
+            let settings = { placeholder: '請輸入', theme: 'dark', mode: null, hint: { extend }, height: 'abc', undoDelay: 1500, other, otherNull: null, otherNum: 5 }
             let st = mk({ settings, keyHint: '/ht' }).useSettings
             assert.equal(st.placeholder, '請輸入')
             assert.equal(st.theme, 'dark')
-            assert.deepEqual(Object.keys(settings), ['placeholder', 'theme', 'mode', 'hint', 'height', 'undoDelay'])
+            assert.ok(st.other === other, '同一物件')
+            assert.equal(st.otherNull, null)
+            assert.equal(st.otherNum, 5)
+            assert.deepEqual(Object.keys(settings), ['placeholder', 'theme', 'mode', 'hint', 'height', 'undoDelay', 'other', 'otherNull', 'otherNum'])
             assert.equal(settings.mode, null)
             assert.deepEqual(Object.keys(settings.hint), ['extend'])
             assert.ok(settings.hint.extend === extend, '仍為同一陣列')
             assert.equal(extend.length, 1)
+        })
+
+        //samples, 各型別之有效值與無效值; undefined、null於各型別皆為無效(icon除外)
+        let samples = {
+            obj: { goods: [{ a: 1 }, {}], bads: [undefined, null, 5, 'x', '', true, [], () => {}] },
+            arr: { goods: [[], ['a']], bads: [undefined, null, 5, 'bold', '', true, {}, () => {}] },
+            estr: { goods: ['ab'], bads: [undefined, null, '', 5, true, {}, []] },
+            str: { goods: ['ab', ''], bads: [undefined, null, 5, true, {}, []] },
+            bol: { goods: [true, false], bads: [undefined, null, 0, 1, '', 'true', {}, []] },
+            num: { goods: [200, 0], bads: [undefined, null, NaN, Infinity, '200', '', true, {}, []] },
+            size: { goods: [200, 0, '50%', ''], bads: [undefined, null, NaN, Infinity, true, {}, []] },
+            fun: { goods: [() => {}], bads: [undefined, null, 5, 'x', '', true, {}, []] },
+            icon: { goods: ['ant', 'material', '', null, undefined], bads: [5, true, {}, []] },
+        }
+
+        //JSDoc settings: 第一層各鍵依vditor之型別定義判定, 型別不符者(含null)視為未給而採預設
+        it('UV-036 第一層各鍵型別不符時採預設，相符時採使用端之值(依型別表逐鍵)', function() {
+            let n = 0
+            for (let { type, keys } of settingKinds) {
+                for (let k of keys) {
+                    for (let bad of samples[type].bads) {
+                        checkDefault(mk({ settings: { [k]: bad } }).useSettings, k, `${k}=${show(bad)}`)
+                        n++
+                    }
+                    for (let good of samples[type].goods) {
+                        let v = mk({ settings: { [k]: good } }).useSettings[k]
+                        if (k === 'focus' || k === 'blur') {
+                            assert.equal(typeof v, 'function', k) //由組件包裝, 見UV-028
+                        }
+                        else if (k === 'hint') {
+                            assert.equal(v.a, good.a, k) //與組件預設合併, 見UV-008
+                        }
+                        else {
+                            assert.deepEqual(v, good, `${k}=${show(good)}`)
+                        }
+                        n++
+                    }
+                }
+            }
+            assert.ok(n > 300, String(n))
+        })
+
+        //型別表與所安裝之vditor型別定義一致: 逐鍵比對鍵名與型別, 其餘3鍵由組件另行判定(useHeight、useUndoDelay)或接管(input)
+        it('UV-037 型別表涵蓋編輯器型別定義之第一層全部鍵', function() {
+            let fp = fileURLToPath(new URL('../node_modules/vditor/dist/types/index.d.ts', import.meta.url))
+            let lines = fs.readFileSync(fp, 'utf8').split(/\r?\n/)
+            let i = lines.indexOf('interface IOptions {')
+            assert.ok(i >= 0)
+            let kinds = {}
+            for (i++; lines[i] !== '}'; i++) {
+                let m = lines[i].match(/^ {4}(\w+)\?(:|\()\s*(.*)$/)
+                if (!m) {
+                    continue
+                }
+                let [, k, sep, t] = m
+                if (sep === '(') {
+                    kinds[k] = 'fun'
+                }
+                else if (/^(number \| string);/.test(t)) {
+                    kinds[k] = 'size'
+                }
+                else if (/^(boolean|number|string);/.test(t)) {
+                    kinds[k] = { boolean: 'bol', number: 'num', string: 'str' }[t.slice(0, -1)]
+                }
+                else if (/^("|\(keyof )/.test(t)) {
+                    kinds[k] = 'estr' //限定之文字
+                }
+                else if (/^Array</.test(t)) {
+                    kinds[k] = 'arr'
+                }
+                else if (/^I\w+;/.test(t)) {
+                    kinds[k] = 'obj'
+                }
+                else {
+                    assert.equal(t, '{', k)
+                    let j = i + 1
+                    while (!/^ {4}\}/.test(lines[j])) {
+                        j++
+                    }
+                    kinds[k] = lines[j].startsWith('    }[]') ? 'arr' : 'obj'
+                }
+            }
+            for (let k of ['height', 'input', 'undoDelay']) {
+                assert.ok(k in kinds, k)
+                delete kinds[k]
+            }
+            assert.ok(kinds.cdn === 'str' && kinds.icon === 'estr')
+            kinds.cdn = 'estr' //空字串非有效之位置
+            kinds.icon = 'icon' //空值代表不載入圖示
+            let got = {}
+            for (let { type, keys } of settingKinds) {
+                for (let k of keys) {
+                    assert.equal(k in got, false, k)
+                    got[k] = type
+                }
+            }
+            assert.deepEqual(got, kinds)
+        })
+
+        //mergeBar, 比照vditor對收到之工具列之改寫: 物件項目之toolbar換為新陣列、下層物件項目寫入level(vditor/src/ts/util/Options.ts之mergeToolbar、vditor/src/ts/toolbar/index.ts)
+        let mergeBar = (items) => {
+            for (let v of items) {
+                if (typeof v === 'object' && v !== null && Array.isArray(v.toolbar)) {
+                    mergeBar(v.toolbar)
+                    v.toolbar = v.toolbar.map((s) => (typeof s === 'string' ? { name: s } : s))
+                    for (let s of v.toolbar) {
+                        s.level = 2
+                    }
+                }
+            }
+        }
+
+        //JSDoc settings: 給予之物件與陣列(含settings.toolbar內之自訂項目)不會被改動
+        it('UV-038 工具列之自訂項目以複本交給編輯器，函數與文字沿用', function() {
+            let click = () => {}
+            class Item {
+                constructor() {
+                    this.name = 'own3'
+                }
+
+                click() {
+                    return this.name
+                }
+            }
+            let sub = { name: 'own2', icon: '<svg></svg>', click }
+            let bar = ['both', sub]
+            let item = { name: 'own1', icon: '<svg></svg>', toolbar: bar }
+            let inst = new Item()
+            let toolbar = ['bold', item, inst, null, 5]
+            let st = mk({ settings: { toolbar } }).useSettings
+            assert.ok(st.toolbar !== toolbar && st.toolbar[1] !== item && st.toolbar[1].toolbar !== bar && st.toolbar[1].toolbar[1] !== sub, '各層皆為複本')
+            assert.deepEqual(st.toolbar[1], item)
+            assert.ok(st.toolbar[1].toolbar[1].click === click, '函數沿用')
+            assert.deepEqual([st.toolbar[0], st.toolbar[3], st.toolbar[4], st.toolbar.length], ['bold', null, 5, 5])
+            assert.ok(st.toolbar[2] !== inst && st.toolbar[2].click() === 'own3', '類別實例之方法仍可呼叫')
+            assert.equal('toolbar' in st.toolbar[2], false)
+            mergeBar(st.toolbar)
+            assert.equal(st.toolbar[1].toolbar[1].level, 2) //對照: 交給編輯器者已被改寫
+            assert.ok(toolbar[1] === item && item.toolbar === bar && bar[1] === sub, '使用端者仍為同一參照')
+            assert.deepEqual(toolbar.length, 5)
+            assert.deepEqual(item, { name: 'own1', icon: '<svg></svg>', toolbar: ['both', { name: 'own2', icon: '<svg></svg>', click }] })
+            assert.equal('toolbar' in mk({ settings: { toolbar: 'bold' } }).userSettings, false)
         })
 
     })
@@ -562,7 +709,7 @@ describe('unit-wVditorVue：元件之設定、提示區與唯讀', function() {
         })
 
         it('UV-022 背景顏色只收非空白之文字，無效時為白色', function() {
-            for (let [v, want] of [[undefined, '#fff'], ['#abc', '#abc'], ['rgb(1,2,3)', 'rgb(1,2,3)'], ['red lighten-5', '#ffebee']]) {
+            for (let [v, want] of [[undefined, '#fff'], ['#abc', '#abc'], ['rgb(1,2,3)', 'rgb(1,2,3)'], ['red', '#f44336'], ['red lighten-5', '#ffebee']]) {
                 assert.equal(mk({ hintBackgroundColor: v }).useHintBackgroundColor, want, show(v))
             }
             for (let bad of [null, '', '   ', NaN, 5, true, {}, []]) {
@@ -914,6 +1061,9 @@ describe('unit-wVditorVue：元件之設定、提示區與唯讀', function() {
             assert.deepEqual(click({ build: mkTree({ linkOpt: { tagName: 'A' } }) }), { prevented: 1, stopped: 1, clicked: 0 }) //無href者非連結
             assert.deepEqual(click({ editable: true, build: mkTree({ linkOpt: A }) }), { prevented: 0, stopped: 0, clicked: 0 })
             assert.deepEqual(click({ editable: true, mode: 'sv', build: mkTree({ linkOpt: A, inPreview: true }) }), { prevented: 0, stopped: 0, clicked: 0 })
+            //對照: 同為唯讀而圖片位於組件內之連結者, 改為點擊該連結
+            assert.deepEqual(click({ build: mkTree({ linkOpt: A }) }), { prevented: 1, stopped: 1, clicked: 1 })
+            assert.deepEqual(click({ mode: 'sv', build: mkTree({ linkOpt: A, inPreview: true }) }), { prevented: 1, stopped: 1, clicked: 1 })
         })
 
     })

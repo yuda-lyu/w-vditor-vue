@@ -7,9 +7,9 @@
 - **規則**（依跨套件規格「輸入參數之檢測機制」〈前端元件之 props(Vue)〉：無效者視同未給、不發警告、不回寫）：
   1. 各 prop 於 computed 內取有效值，模板與方法只用 computed，不直接用 prop；數值用 `numOr`，整數用 `iseint`，不用 `parseFloat`、`isNumber`。
   2. 專用 prop 與 `settings` 之同義鍵並存者（`height`、`hintTimeDetect`）：prop 有效時採 prop，否則採 `settings` 之對應鍵，皆無效才用預設；故該 prop 宣告預設為 `null`，實際預設寫於 computed、JSDoc 與 README。
-  3. `settings` 只收一般物件。第一層各鍵之型別由 `settingKinds` 一處列出；新增會使 vditor 拋錯之鍵時加於該表，不另寫判斷。值之型別正確而內容不合法者（`mode`、`lang` 之未知字串）不在此列，仍停留於載入圖示。
+  3. `settings` 只收一般物件。第一層各鍵之型別由 `src/js/settingKinds.mjs` 一處列出，依所釘選之 vditor 版本之 `dist/types/index.d.ts` 之 `IOptions` 列全部之鍵（`height`、`undoDelay` 由 computed 判定、`input` 由元件接管，三者不列），型別不符（含 `null`）者視為未給，不另寫判斷；定義以外之鍵原樣交給 vditor。`icon` 給空值於 vditor 代表不載入圖示，為刻意之例外。值之型別正確而內容不合法者（`mode`、`lang` 之未知字串）不在此列，仍停留於載入圖示。
   4. 只有 `settings.hint` 與元件預設合併到第二層；其他巢狀設定整組取代，第二層以下不檢查。
-  5. 不改動使用端給予之物件與陣列：vditor 會就地改寫收到之設定物件，並往 `hint.extend` 推入項目，故交給 vditor 者一律為新物件。
+  5. 不改動使用端給予之物件與陣列：vditor 會就地改寫收到之設定物件，並往 `hint.extend` 推入項目，並改寫工具列物件項目之 `toolbar` 與 `level`，故交給 vditor 者一律為新物件；工具列由 `copyToolbar` 複製陣列與各物件項目（含下層），函數與字串沿用，類別實例之項目保留原型。`customRenders` 不被 vditor 改寫，不複製。
 - **站點全集與判準**（2026-12-29）：
 
 | prop 或鍵 | 有效 | 無效時 | 站點（computed） |
@@ -18,11 +18,12 @@
 | `height` | 0 以上之有限數字、數字字串 | `settings.height`，再無則 400 | `useHeight` |
 | `settings.height` | 同上，另收瀏覽器認可之 CSS 高度字串 | 400 | `useHeight` |
 | `settings` | 一般物件 | `{}` | `userSettings` |
+| `settings` 第一層其餘各鍵 | 依 `src/js/settingKinds.mjs` 之表：物件、陣列、有內容之字串（`cdn`、`lang`、`mode`、`theme`）、字串（`placeholder`、`tab`、`value`、`_lutePath`）、布林值、數字（`minHeight`，數字字串無效）、數字或字串（`width`）、函數 | 採元件或 vditor 之預設；`icon` 給空值除外 | `useSettings`（經 `pickSettings`） |
 | `keyHint` | 非空字串，或陣列內之非空字串（去重） | 不啟用提示區 | `keyHints` |
 | `hintTimeDetect`、`settings.undoDelay` | 0～2147483647 | 依序退用，再無則 100 | `useUndoDelay` |
 | `settings.hint.delay` | 0～2147483647 | 0 | `mergeHint` |
 | `hintBorderRadius` | 0 以上之有限數字、數字字串 | 4 | `useHintBorderRadius` |
-| `hintBackgroundColor` | 非空白字串（不檢查 CSS 語法） | `#fff` | `useHintBackgroundColor` |
+| `hintBackgroundColor` | 非空白字串（不檢查 CSS 語法）；具名色依 w-component-vue 之色名對照，與 CSS 同名之顏色不同（刻意維持，JSDoc 與 README 載明） | `#fff` | `useHintBackgroundColor` |
 | `hintShadow` | 只有 `false` 關閉 | 顯示 | `useHintShadow` |
 | `hintShadowStyle` | 非空白字串，取第一個分號以前 | 預設陰影 | `useHintShadow` |
 | `cmpZIndex` | 整數（含負數、數字字串） | 3000 | `useCmpZIndex` |
@@ -32,8 +33,9 @@
 - **盤點指令**（可重跑，於 `src/components/WVditorVue.vue`）：
   1. Grep `vo\.(height|hintTimeDetect|hintBorderRadius|hintBackgroundColor|hintShadow|hintShadowStyle|cmpZIndex|keyHint|settings)\b` → 每處皆在上表之 computed 內。
   2. Grep `parseFloat|isNumber|Number\(` → 0。
-  3. vditor 讀取設定之站點：Grep `options\.(\w+)` 於 `node_modules/vditor/src`，新版多出「未檢查即讀取其下一層」之鍵者，加入 `settingKinds`。
-- **對應測試**：`test/unit-wVditorVue.test.mjs` UV-001～010、UV-021～024、UV-029、UV-030、UV-034；`test/e2e-load.test.mjs` E2E-029、E2E-030。
+  3. vditor 之第一層鍵：跑 `unit-wVditorVue` 之 UV-037（以型別表對 `node_modules/vditor/dist/types/index.d.ts` 之 `IOptions`，缺鍵、多鍵、型別不同皆紅）；vditor 升版後轉紅者，補或改 `settingKinds`。
+  4. vditor 改寫設定之站點：Grep `\.(toolbar|level)\s*=[^=]` 於 `node_modules/vditor/src/ts` → 4 處，其中改寫項目者 2 處（`util/Options.ts` 之 `mergeToolbar`、`toolbar/index.ts`）；新版多出改寫使用端物件之處者，於 `pickSettings` 複製該層。
+- **對應測試**：`test/unit-wVditorVue.test.mjs` UV-001～010、UV-021～024、UV-029、UV-030、UV-034、UV-036～038；`test/e2e-load.test.mjs` E2E-029～032。
 
 ## R-06 提示區只由本元件之標記開啟，偵測同時至多一個計時器
 
@@ -60,7 +62,7 @@
 | 改動 | 必跑 |
 |---|---|
 | `src/js/callUserFun.mjs` | `unit-wVditorVue`、`e2e-load`、`e2e-readonly-focus` |
-| `settingKinds`、`pickSettings`、`mergeHint`、各 `use*` computed | `unit-wVditorVue`、`e2e-load`、`e2e-key-hint` |
+| `src/js/settingKinds.mjs`、`pickSettings`、`copyToolbar`、`mergeHint`、各 `use*` computed | `unit-wVditorVue`、`e2e-load`、`e2e-key-hint` |
 | `keyHints`、`genHintMark`、`isHintTyped`、`detectAndShowHint` | `unit-wVditorVue`、`e2e-key-hint` |
 | `getImageLink`、`guardLock` 之點擊處置 | `unit-wVditorVue`、`e2e-readonly`、`e2e-readonly-focus` |
 

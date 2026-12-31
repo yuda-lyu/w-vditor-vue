@@ -67,6 +67,7 @@ import numOr from 'w-component-vue/src/js/numOr.mjs'
 import BuildPopper from 'w-component-vue/src/js/buildPopper.mjs'
 import WIconLoading from 'w-component-vue/src/components/WIconLoading.vue'
 import callUserFun from '../js/callUserFun.mjs'
+import settingKinds from '../js/settingKinds.mjs'
 import Vditor from 'vditor' //直接引用vditor, 已能被rollup打包進dist, 故不再需要由外部引入cdn
 import 'vditor/dist/index.css' //rollup-plugin-postcss會將css注入至dist, 故不再需要由外部引入css
 
@@ -262,43 +263,28 @@ let defHintBackgroundColor = '#fff'
 let defHintShadowStyle = '0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'
 
 
-//settingKinds, settings第一層各鍵之有效型別, 不符者視為未給: vditor合併設定時null與錯誤型別會蓋掉其預設, 之後讀取即拋錯而使組件停留於載入圖示(或於使用者操作時拋錯);
-//未列之鍵給錯型別時vditor不拋錯, 原樣交給vditor; height、undoDelay由useHeight、useUndoDelay判定
-let settingKinds = [
-    {
-        valid: isobj,
-        keys: ['cache', 'classes', 'comment', 'counter', 'fullscreen', 'hint', 'image', 'link', 'outline', 'preview', 'resize', 'toolbarConfig', 'upload'],
-    },
-    {
-        valid: isarr,
-        keys: ['customRenders', 'toolbar'],
-    },
-    {
-        valid: isestr,
-        keys: ['cdn', 'lang', 'mode'],
-    },
-    {
-        valid: isstr,
-        keys: ['value'],
-    },
-    {
-        valid: isfun,
-        keys: ['after', 'blur', 'ctrlEnter', 'customWysiwygMobileToolbar', 'customWysiwygToolbar', 'esc', 'focus', 'keydown', 'select', 'unSelect'],
-    },
-    {
-        valid: (v) => !v || isstr(v), //icon給undefined等空值於vditor代表不載入圖示, 不視為未給
-        keys: ['icon'],
-    },
-]
+//copyToolbar, 複製工具列陣列與其內之物件項目(含下層toolbar), 其餘(文字、函數等)沿用: vditor會改寫物件項目之toolbar與level(vditor/src/ts/util/Options.ts之mergeToolbar、vditor/src/ts/toolbar/index.ts)
+function copyToolbar(items) {
+    return items.map((v) => {
+        if (!isobj(v)) {
+            return v
+        }
+        let r = Object.assign(Object.create(Object.getPrototypeOf(v)), v) //原型沿用, 類別實例之方法(例如click)仍可呼叫
+        if (isarr(r.toolbar)) {
+            r.toolbar = copyToolbar(r.toolbar)
+        }
+        return r
+    })
+}
 
 
-//pickSettings, 取settings內之有效設定, 回傳新物件, 不改動使用端之物件; 非一般物件視為未給
+//pickSettings, 取settings內之有效設定(第一層各鍵之型別見settingKinds, 不符者視為未給, 其內未列之鍵原樣交給vditor), 回傳新物件, 不改動使用端之物件與陣列; 非一般物件視為未給
 function pickSettings(settings) {
     if (!isPlainObj(settings)) {
         return {}
     }
     let r = { ...settings }
-    each(settingKinds, ({ valid, keys }) => {
+    each(settingKinds, ({ type, valid, keys }) => {
         each(keys, (k) => {
             if (!(k in r)) {
                 return true //跳出換下一個
@@ -306,11 +292,14 @@ function pickSettings(settings) {
             if (!valid(r[k])) {
                 delete r[k]
             }
-            else if (valid === isobj) {
+            else if (type === 'obj') {
                 r[k] = { ...r[k] } //vditor合併時以物件自身之hasOwnProperty判斷, 無原型之物件會拋錯, 故轉為一般物件
             }
         })
     })
+    if ('toolbar' in r) {
+        r.toolbar = copyToolbar(r.toolbar)
+    }
     return r
 }
 
@@ -361,13 +350,13 @@ function genHintMark(keyHint) {
  *
  * @vue-prop {String} [value=''] 輸入markdown字串，為編輯器內容之唯一來源(settings.value與settings.cache之內容於初始化完成時皆被value取代)，可使用v-model雙向綁定，亦可只給value並於input事件內回寫或不回寫，null與undefined視為''，其他非字串會轉為字串(無法轉為字串者視為'')，預設為''。編輯器初始化完成時載入當下之value(含初始化期間父層才給予之資料)並作為復原起點；之後value變更時，若等於組件最後回拋之值或編輯器當前內容則為回寫而不重載(比對時忽略結尾空白與換行符\r\n、\n之差異，開頭空白之增減屬內容變更)，否則以value為準載入：使用者尚未編輯時變更後之內容即成為新的復原起點，已有編輯則保留復原歷史；載入時若編輯區持有焦點，游標不保留。換載另一份文件或需捨棄編輯時，請以key重建組件
  * @vue-prop {Number} [height=400] 輸入編輯器高度數字，單位為px，須為0以上，未給或無效時採用settings.height，兩者皆無則預設為400
- * @vue-prop {Object} [settings={}] 輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵型別不符者(例如settings.preview給null、settings.toolbar給字串)亦視為未給。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響
+ * @vue-prop {Object} [settings={}] 輸入vditor設定物件，會覆蓋組件內建預設值，內建預設值詳見原始碼處def_settings，各設定項詳見vditor官方文件；非一般物件(字串、陣列、類別實例等)視為未給，第一層各鍵依vditor之型別定義判定，型別不符者(含null，例如settings.preview、settings.placeholder給null、settings.toolbar給字串)亦視為未給而採預設，惟settings.icon給空值代表不載入圖示；vditor型別定義以外之鍵原樣交給vditor。給予之物件與陣列(含settings.toolbar內之自訂項目)不會被改動。除settings.hint之各鍵與組件預設合併外，其他巢狀設定(settings.preview、settings.cache、settings.counter、settings.toolbarConfig等)為整組取代，只給部分鍵時其餘鍵採vditor之預設而非組件之預設。settings、height、keyHint、hintTimeDetect皆於建立編輯器時採用，之後變更不生效，需變更時請以key重建組件。其中settings.input由組件接管；settings.after會於編輯器初始化完成且已載入value後呼叫一次，組件於初始化完成前即銷毀時則不呼叫；settings.after、settings.focus、settings.blur執行時拋錯或其回傳之Promise被拒絕者，組件接住並以console.error輸出一則，不影響編輯器運作，其餘由vditor直接呼叫之函數(settings.select、settings.keydown、settings.hint.extend之hint等)失敗時不由組件接住；settings.cache.enable為true時須同時給予settings.cache.id。lute或語系檔無法載入、settings.lang或settings.mode不合法、settings.cache缺id、或初始化完成時處理失敗時，組件會停留於載入圖示。settings.unSelect於分割預覽模式(sv)不會被呼叫(vditor 4起其編輯區為textarea，取消選取不觸發select事件，可編輯與唯讀皆然)，所見即所得與即時渲染不受影響
  * @vue-prop {String} [settings.mode='wysiwyg'] 輸入編輯模式字串，可選'sv'(分割預覽，編輯區為原始碼textarea，右側為預覽區)、'ir'(即時渲染)、'wysiwyg'(所見即所得)，預設為'wysiwyg'
  * @vue-prop {String} [settings.lang='zh_TW'] 輸入語系字串，可選'zh_CN'、'zh_TW'、'en_US'、'ja_JP'、'ko_KR'、'ru_RU'、'sv_SE'、'fr_FR'、'pt_BR'，預設為'zh_TW'
  * @vue-prop {String} [settings.theme='classic'] 輸入編輯器主題字串，可選'classic'、'dark'，預設為'classic'
  * @vue-prop {String} [settings.cdn='https://unpkg.com/vditor@[版本]'] 輸入vditor執行期動態載入資源(lute、i18n、icons、katex等)之來源位置字串，該位置之下需有dist資料夾，預設為vditor內建之unpkg位置
  * @vue-prop {Object} [settings.i18n=null] 輸入自訂語系物件，給予後vditor將不再下載i18n語系檔，供內網部署時減少依賴，預設為null代表由settings.cdn下載對應settings.lang之語系檔
- * @vue-prop {String} [settings.icon='ant'] 輸入工具列圖示組字串，可選'ant'、'material'，圖示檔由settings.cdn下載，預設為'ant'
+ * @vue-prop {String} [settings.icon='ant'] 輸入工具列圖示組字串，可選'ant'、'material'，圖示檔由settings.cdn下載，給予null、undefined或''等空值時不載入圖示檔(供頁面自備圖示者使用)，未給此鍵或給予非字串之其他值時採用預設，預設為'ant'
  * @vue-prop {Array} [settings.toolbar=['詳見原始碼']] 輸入工具列項目陣列，預設詳見原始碼處def_settings->toolbar
  * @vue-prop {String} [settings.placeholder=''] 輸入編輯器無內容時顯示之提示字串，預設為''
  * @vue-prop {Number|String} [settings.height=400] 輸入編輯器高度，給數字(單位為px，0以上)或CSS高度字串(例如'auto'、'50vh')，僅於height未給或無效時採用，預設為400
@@ -376,7 +365,7 @@ function genHintMark(keyHint) {
  * @vue-prop {String|Array} [keyHint=''] 輸入打字時調用提示區之完整觸發字串或其陣列，例如給予'/ht'則輸入「/ht」即顯示提示區，亦可給予'@'、'/ht'等任意字串，或給予['/ht','/kw']陣列註冊多組，給予''則不啟用提示區，陣列內非字串、空字串與重複者不計，預設為''。觸發字串可含任意字元，原樣交給content slot；惟以鍵盤輸入後即被markdown語法轉換者、只由空白組成者，以及於首字元以外處含半形冒號或只為半形冒號者(冒號為vditor內建表情提示之關鍵字)不會觸發。輸入之文字須恰為觸發字串方顯示提示區，其後另接其他文字者不顯示。觸發字串須位於行首或其前方為空白字元方會生效，且點選提示項目後會移除游標前本次輸入之觸發字串再插入(游標已移離觸發字串時則只插入)。分割預覽模式(sv)不支援提示區(vditor 4起於分割預覽停用提示，編輯區為textarea而無游標位置可定位)，該模式下輸入觸發字串只是一般文字，不顯示提示區
  * @vue-prop {Number} [hintTimeDetect=100] 輸入偵測提示區之debounce時間數字，單位為ms，可給0至2147483647，未給或無效時採用settings.undoDelay，兩者皆無則預設100。因vditor之編輯回調options.input為debounce機制，打字時每次按鍵皆重新計時，停止打字後才觸發，而提示區偵測與value回拋皆由該回調驅動，故此值即為打完keyHint後至提示區出現之延遲，亦為v-model同步之延遲；vditor原生預設為800ms，另因其同時決定undo還原點之合併粒度，給予過小值會使undo變得瑣碎。sv模式之options.input為每次輸入即同步觸發，v-model同步不受此值影響(sv模式不支援提示區，見keyHint)
  * @vue-prop {Number} [hintBorderRadius=4] 輸入提示窗圓角數字，單位為px，須為0以上，無效時採用預設，預設4
- * @vue-prop {String} [hintBackgroundColor='#fff'] 輸入提示窗背景顏色字串，非字串或空白時採用預設，預設'#fff'
+ * @vue-prop {String} [hintBackgroundColor='#fff'] 輸入提示窗背景顏色字串，可給色碼(例如'#f00'、'rgb(255,0,0)')或w-component-vue之色名(例如'red'、'red lighten-5')，具名色依w-component-vue之色名對照，與CSS同名之顏色不同(例如'red'為'#f44336')，要CSS標準色者請給色碼，非字串或空白時採用預設，預設'#fff'
  * @vue-prop {Boolean} [hintShadow=true] 輸入提示窗是否顯示陰影布林值，僅給予false時不顯示，預設true
  * @vue-prop {String} [hintShadowStyle='0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'] 輸入提示窗陰影樣式字串，取第一個分號以前之內容，非字串或空白時採用預設，不顯示陰影請給hintShadow=false，預設'0 5px 5px -3px rgba(0,0,0,.2), 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12)'
  * @vue-prop {Number} [cmpZIndex=3000] 輸入提示窗使用z-index整數，無效時採用預設，預設3000

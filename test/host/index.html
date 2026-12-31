@@ -13,10 +13,12 @@
     - doc: 初始文件鍵(docs.json), NULL為null、NUM為數字12345、NOSTR為無法轉成文字之物件, 預設ORI
     - height: 編輯器高度(height), 預設300, none為不給; setHeight: settings.height, 數字字樣以數字給予, 其餘(如auto、50vh)以字串給予
     - undoDelay: settings.undoDelay(毫秒)
-    - hintExtend: 頁面自備之提示(settings.hint.extend), 1為關鍵字「#」、same為與keyHint相同之關鍵字; 自備之陣列另存window.__userExtend
+    - hintExtend: 頁面自備之提示(settings.hint.extend), 1為關鍵字「#」、same為關鍵字「#」與keyHint相同之關鍵字兩組; 自備之陣列另存window.__userExtend
     - hintDelay、hintParse: settings.hint之delay(毫秒)與parse(0為false), 只給該鍵
     - cbFail: 頁面之通知函數失敗, 逗號分隔之「名稱:方式」, 名稱為after、focus、blur, 方式為throw(同步拋錯)、reject(回傳之Promise被拒絕)
     - badSettings: 1為settings各鍵給錯型別
+    - nullSettings: settings內給null之鍵, 逗號分隔
+    - toolbarOwn: 1為頁面自備工具列, 含帶下層項目之自訂項目; 所給之陣列與項目另存window.__userToolbar
     - timerLog: 1為記錄頁面上以setInterval建立而未清除之計時器(window.__timers)與建立總數(window.__timersMade)
     - editable: 0為唯讀文件
     - i18n: 1為由頁面自備語系物件(settings.i18n)
@@ -245,14 +247,14 @@
                 settings.hint = { ...settings.hint, parse: false }
             }
             if (q.has('hintExtend')) {
-                window.__userExtend = [
-                    {
-                        key: q.get('hintExtend') === 'same' ? [].concat(keyHint)[0] : '#',
+                window.__userExtend = (q.get('hintExtend') === 'same' ? ['#', [].concat(keyHint)[0]] : ['#']).map(function(key) {
+                    return {
+                        key,
                         hint: async function() {
                             return [{ html: '<span>自備項目</span>', value: 'UXV' }]
                         },
-                    },
-                ]
+                    }
+                })
                 settings.hint = { ...settings.hint, extend: window.__userExtend }
             }
 
@@ -278,6 +280,41 @@
                 for (let k of ['toolbar', 'customRenders', 'value', 'blur', 'select', 'unSelect', 'keydown', 'esc', 'ctrlEnter', 'customWysiwygToolbar', 'icon']) {
                     settings[k] = 5
                 }
+                for (let k of ['theme', 'placeholder', 'tab', 'typewriterMode', 'rtl', 'width', 'minHeight']) {
+                    settings[k] = {}
+                }
+                settings.i18n = 'zh_TW'
+            }
+
+            //settings內之指定鍵給null
+            if (q.has('nullSettings')) {
+                for (let k of q.get('nullSettings').split(',')) {
+                    settings[k] = null
+                }
+            }
+
+            //頁面自備工具列, 自訂項目「自訂選單」含內建之「全螢幕」與自訂之「自訂功能」
+            if (q.get('toolbarOwn') === '1') {
+                let sub = {
+                    name: 'ownSub',
+                    tip: '自訂功能',
+                    icon: '自訂功能',
+                    click: function() {
+                        window.__cb.push('ownSub')
+                    },
+                }
+                let bar = ['fullscreen', sub]
+                let item = {
+                    name: 'ownMore',
+                    tip: '自訂選單',
+                    icon: '自訂選單',
+                    toolbar: bar,
+                    click: function() {
+                        window.__cb.push('ownMore')
+                    },
+                }
+                settings.toolbar = ['bold', item, 'undo']
+                window.__userToolbar = { toolbar: settings.toolbar, item, bar, sub }
             }
 
             let writeMode = q.get('writeMode') || 'sync'

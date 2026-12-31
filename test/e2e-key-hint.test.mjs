@@ -392,15 +392,21 @@ describe('e2e-key-hint：提示區插入', function() {
     })
 
     //E2E-015 自備提示與觸發字串相同時顯示提示區
-    //①起點: 示範宿主頁, 觸發字串「/ht」, 頁面自備同為「/ht」之提示 ②點擊: 編輯區 ③看到: 提示區標示「/ht」 ④輸入: 「 /ht」 ⑤之後: 不出現「自備項目」 ⑥副作用: 頁面收到含/ht之內容
+    //①起點: 示範宿主頁, 觸發字串「/ht」, 頁面自備「#」與「/ht」兩組提示 ②點擊: 編輯區 ③看到: 「自備項目」、其後為提示區標示「/ht」 ④輸入: 「 #」、Enter、「 /ht」 ⑤之後: 「/ht」不出現「自備項目」 ⑥副作用: 頁面收到含UXV與/ht之內容
     it(`E2E-015 [${MODE_NAMES.wysiwyg}] 自備提示與觸發字串相同時顯示提示區`, async function() {
         let { page, logs } = await flow.openReady(browser, { keyHint: '/ht', hintExtend: 'same' })
-        await typeAtEnd(page, ' /ht')
+        assert.deepStrictEqual(await page.evaluate(() => window.__userExtend.map((v) => v.key)), ['#', '/ht']) //前提
+        await typeAtEnd(page, ' #')
+        await ownHintItem(page).waitFor({ state: 'visible', timeout: 5000 }) //①(頁面自備之提示確已註冊)
+        await waitInputs(page, '回傳結尾為#', { lastEndsWith: '#' })
+        await page.keyboard.press('Enter')
+        await waitInputs(page, '插入後回傳含UXV', { lastIncludes: 'UXV' })
+        await page.keyboard.type(' /ht')
         await waitInputs(page, '回傳結尾為/ht', { lastEndsWith: '/ht' })
         await hintItem(page).waitFor({ state: 'visible', timeout: 5000 })
-        assert.strictEqual(await page.locator('.hintKey').innerText(), '/ht') //①
-        assert.strictEqual(await ownHintItem(page).isVisible(), false) //②
-        assert.deepStrictEqual(logs, []) //③
+        assert.strictEqual(await page.locator('.hintKey').innerText(), '/ht') //②
+        assert.strictEqual(await ownHintItem(page).isVisible(), false) //③
+        assert.deepStrictEqual(logs, []) //④
     })
 
 })

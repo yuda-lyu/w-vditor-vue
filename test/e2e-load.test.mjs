@@ -562,6 +562,62 @@ describe('e2e-load：編輯器載入與關閉', function() {
         assert.deepStrictEqual(logs, []) //④
     })
 
+    for (let mode of MODES) {
+
+        //E2E-031 提示文字與主題給空值時畫面與未設定時相同
+        //①起點: 示範宿主頁, 空白文件, 提示文字或主題給空值 ②點擊: 無 ③看到: 編輯區空白而無提示文字 ④輸入: 無 ⑤之後: 畫面與未設定時逐像素相同 ⑥副作用: 頁面未收到回傳
+        it(`E2E-031 [${MODE_NAMES[mode]}] 提示文字與主題給空值時畫面與未設定時相同`, async function() {
+            let looks = []
+            for (let query of [{}, { nullSettings: 'placeholder' }, { nullSettings: 'theme' }]) {
+                let { page, context, logs } = await flow.openReady(browser, { mode, doc: 'EMPTY', ...query })
+                let look = await page.evaluate(() => {
+                    let e = [...document.querySelectorAll('.WVditorFix .vditor-reset[contenteditable], .WVditorFix textarea.vditor-sv')].find((v) => v.offsetParent !== null)
+                    return {
+                        placeholder: e.getAttribute('placeholder') || '',
+                        shown: getComputedStyle(e, '::before').content.replace(/^(none|normal)$/, '""'),
+                        dark: document.querySelector('.WVditorFix .vditor').classList.contains('vditor--dark'),
+                    }
+                })
+                looks.push({ look, png: await page.locator('.WVditorFix').screenshot({ animations: 'disabled', caret: 'hide' }) })
+                assert.deepStrictEqual((await hostInfo(page)).inputs, []) //③
+                assert.deepStrictEqual(logs, []) //④
+                await context.close()
+            }
+            for (let { look, png } of looks) {
+                assert.deepStrictEqual(look, { placeholder: '', shown: '""', dark: false }) //①
+                assert.ok(png.equals(looks[0].png), '畫面須與未設定時逐像素相同') //②
+            }
+        })
+
+    }
+
+    //E2E-032 頁面自備之工具列項目不被改動
+    //①起點: 示範宿主頁, 頁面自備工具列, 自訂選單含「全螢幕」與「自訂功能」 ②點擊: 「自訂選單」、其內之「自訂功能」 ③看到: 選單展開 ④輸入: 無 ⑤之後: 頁面之函數各被呼叫一次 ⑥副作用: 頁面所給之工具列物件與陣列不變
+    it(`E2E-032 [${MODE_NAMES.wysiwyg}] 頁面自備之工具列項目不被改動`, async function() {
+        let { page, logs } = await flow.openReady(browser, { toolbarOwn: '1' })
+        await toolbarButton(page, 'ownMore').click()
+        await toolbarButton(page, 'ownSub').click()
+        assert.deepStrictEqual((await hostInfo(page)).cb, ['ownMore', 'ownSub']) //①
+        let r = await page.evaluate(() => {
+            let { toolbar, item, bar, sub } = window.__userToolbar
+            return {
+                same: [toolbar[1] === item, item.toolbar === bar, bar[1] === sub],
+                toolbar: toolbar.map((v) => (typeof v === 'string' ? v : v.name)),
+                item: Object.keys(item),
+                bar: bar.map((v) => (typeof v === 'string' ? v : v.name)),
+                sub: Object.keys(sub),
+            }
+        })
+        assert.deepStrictEqual(r, {
+            same: [true, true, true],
+            toolbar: ['bold', 'ownMore', 'undo'],
+            item: ['name', 'tip', 'icon', 'toolbar', 'click'],
+            bar: ['fullscreen', 'ownSub'],
+            sub: ['name', 'tip', 'icon', 'click'],
+        }) //②
+        assert.deepStrictEqual(logs, []) //③
+    })
+
     for (let [name, query, want] of [
         ['未給', { height: 'none' }, 400],
         ['設定200', { height: 'none', setHeight: '200', undoDelay: '1500' }, 200],
